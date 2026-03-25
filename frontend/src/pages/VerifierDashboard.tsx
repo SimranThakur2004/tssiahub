@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ScanIcon, LogOutIcon, CheckCircleIcon, XCircleIcon, XIcon, UserIcon, CalendarIcon, MapPinIcon, ShieldIcon, UsersIcon, ActivityIcon, AlertTriangleIcon, ArrowRightIcon } from 'lucide-react';
 import { AnalyticsPanel } from '../components/AnalyticsPanel';
-import { useAuth, Participant } from '../context/AuthContext';
+import { useAuth, Participant, Event } from '../context/AuthContext';
 import { QRScanner } from '../components/QRScanner';
 
 function playSuccessSound() {
@@ -140,10 +140,43 @@ export function VerifierDashboard({
     return () => clearInterval(timer);
   }, []);
 
+  const isEventActive = (ev: Event) => {
+    const now = new Date();
+    const start = new Date(ev.date);
+    if (ev.startTime) {
+      const [h, m] = ev.startTime.split(':');
+      start.setHours(parseInt(h), parseInt(m), 0, 0);
+    } else {
+      start.setHours(0, 0, 0, 0);
+    }
+
+    const end = ev.endDate ? new Date(ev.endDate) : new Date(ev.date);
+    if (ev.endTime) {
+      const [h, m] = ev.endTime.split(':');
+      end.setHours(parseInt(h), parseInt(m), 59, 999);
+    } else {
+      end.setHours(23, 59, 59, 999);
+    }
+
+    return now >= start && now <= end;
+  };
+
   const handleEventSelect = (eventId: string) => {
     setSelectedEventIds(prev => 
       prev.includes(eventId) ? prev.filter(id => id !== eventId) : [...prev, eventId]
     );
+  };
+
+  const handleToggleScanner = () => {
+    if (!showScanner) {
+      // Check if any selected event is active
+      const activeEvents = events.filter(e => selectedEventIds.includes(e.id) && isEventActive(e));
+      if (activeEvents.length === 0) {
+        alert("Verification scanner can only be activated when the event is active (check date and time).");
+        return;
+      }
+    }
+    setShowScanner(!showScanner);
   };
 
   const handleStartVerifying = () => {
@@ -399,8 +432,8 @@ export function VerifierDashboard({
           </div>
         </header>
 
-        <main className="flex-1 min-h-0 px-4 md:px-10 flex flex-col relative py-6">
-          <div className="max-w-[1400px] mx-auto w-full h-full flex flex-col lg:overflow-hidden no-scrollbar">
+        <main className="flex-1 min-h-0 px-4 md:px-10 flex flex-col relative py-4 overflow-hidden">
+          <div className="max-w-[1700px] mx-auto w-full h-full flex flex-col overflow-hidden">
             
             {/* Selection Mode Bento */}
             {isSelectionMode ? (
@@ -509,13 +542,13 @@ export function VerifierDashboard({
               </div>
             ) : (
               /* Modern Single Screen / Split Dashboard */
-              <div className="flex flex-col lg:flex-row gap-4 lg:gap-6 h-full min-h-0 w-full relative">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 lg:gap-6 h-full min-h-0 w-full relative overflow-hidden">
                 
                 {/* Left/Top Area: Live Scanner */}
-                <div className="flex-1 lg:w-1/2 flex flex-col bg-white border border-slate-200 rounded-[2.5rem] overflow-y-auto no-scrollbar shadow-xl relative order-1 z-0 group/main-scanner lg:max-h-full">
+                <div className="bg-white border border-slate-200 rounded-[2.5rem] shadow-xl relative order-1 lg:order-1 z-0 group/main-scanner overflow-hidden flex flex-col min-h-[400px] lg:h-full">
                    <div className="absolute inset-0 bg-gradient-to-b from-indigo-500/5 to-transparent opacity-0 group-hover/main-scanner:opacity-100 transition-opacity" />
                    {showScanner ? (
-                     <div className="w-full h-full relative">
+                     <div className="flex-1 w-full h-full relative overflow-hidden">
                        <QRScanner 
                          inline 
                          onScan={handleScan}
@@ -523,22 +556,22 @@ export function VerifierDashboard({
                        />
                      </div>
                    ) : (
-                     <div className="w-full h-full flex flex-col items-center justify-center">
+                     <div className="flex-1 w-full flex flex-col items-center justify-center p-8 relative z-10">
                         <motion.button
                           whileHover={{ scale: 1.05 }}
                           whileTap={{ scale: 0.95 }}
-                          onClick={() => setShowScanner(true)}
-                          className="group/scan relative w-48 h-48 md:w-64 md:h-64 rounded-full flex items-center justify-center transition-all bg-indigo-600/10 border border-indigo-500/30 shadow-[0_0_50px_rgba(79,70,229,0.1)] mb-8"
+                          onClick={handleToggleScanner}
+                          className="group/scan relative w-56 h-56 md:w-72 md:h-72 rounded-full flex items-center justify-center transition-all bg-indigo-600/10 border border-indigo-500/30 shadow-[0_0_50px_rgba(79,70,229,0.1)] mb-8"
                         >
                           <div className="absolute inset-0 rounded-full bg-indigo-500/20 animate-ping opacity-20" />
                           <div className="absolute inset-4 rounded-full bg-indigo-500/10 group-hover/scan:bg-indigo-500/20 transition-colors border border-indigo-500/20" />
                           <div className="relative flex flex-col items-center gap-4">
-                             <div className="p-5 bg-indigo-600 rounded-3xl shadow-lg shadow-indigo-600/40">
-                               <ScanIcon className="w-10 h-10 text-white" />
+                             <div className="p-6 bg-indigo-600 rounded-3xl shadow-lg shadow-indigo-600/40">
+                               <ScanIcon className="w-12 h-12 text-white" />
                              </div>
                              <div className="text-center">
-                               <span className="text-xs font-black text-slate-900 uppercase tracking-[0.2em] group-hover:text-indigo-600 transition-colors">Initialize Scan</span>
-                               <span className="text-[8px] text-slate-500 mt-1 block font-bold uppercase tracking-widest">Rear Camera Priority</span>
+                               <span className="text-sm font-black text-slate-900 uppercase tracking-[0.2em] group-hover:text-indigo-600 transition-colors">Initialize Scan</span>
+                               <span className="text-[9px] text-slate-500 mt-1 block font-bold uppercase tracking-widest">Active Event Check Required</span>
                              </div>
                           </div>
                         </motion.button>
@@ -548,29 +581,29 @@ export function VerifierDashboard({
                 </div>
 
                   {/* Right/Bottom Area: Control Center */}
-                  <div className="h-[55vh] lg:h-full lg:w-1/2 flex flex-col gap-4 order-2 z-10 -mt-10 lg:mt-0 relative">
+                  <div className="flex flex-col gap-4 order-2 lg:order-2 z-10 h-full min-h-0 relative overflow-hidden">
                     
                     {/* Scrollable Container */}
-                    <div className="flex-1 bg-white border border-slate-200 rounded-[2.5rem] shadow-xl p-6 md:p-8 flex flex-col overflow-y-auto no-scrollbar relative min-h-0 text-slate-900">
+                    <div className="flex-1 bg-white border border-slate-200 rounded-[2.5rem] shadow-xl p-4 md:p-6 lg:p-8 flex flex-col overflow-y-auto no-scrollbar relative min-h-0 text-slate-900">
                    
                      {/* Interaction Handle (Mobile) */}
-                     <div className="w-12 h-1 bg-slate-200 rounded-full mx-auto mb-8 lg:hidden shrink-0" />
+                     <div className="w-12 h-1 bg-slate-200 rounded-full mx-auto mb-6 lg:hidden shrink-0" />
                      
                      {/* Control Center Header */}
-                      <div className="mb-8 shrink-0">
-                        <div className="flex items-center gap-2 mb-3">
+                      <div className="mb-6 shrink-0">
+                        <div className="flex items-center gap-2 mb-2">
                           <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
                           <span className="text-[10px] font-black text-emerald-600 uppercase tracking-[0.3em]">Link Secure</span>
                         </div>
-                        <h2 className="text-2xl font-black tracking-tighter text-slate-900 uppercase mb-2">
+                        <h2 className="text-xl md:text-2xl font-black tracking-tighter text-slate-900 uppercase mb-2">
                           {selectedEventIds.length > 1 ? `Control: ${selectedEventIds.length} Nodes` : (events.find(e => e.id === selectedEventIds[0])?.title || 'Unknown Ops')}
                         </h2>
                         <div className="flex items-center gap-3">
-                            <div className="flex items-center gap-1.5 px-3 py-1 bg-slate-50 border border-slate-100 rounded-lg">
+                            <div className="flex items-center gap-2 px-3 py-1 bg-slate-50 border border-slate-100 rounded-lg">
                                <CalendarIcon className="w-3 h-3 text-indigo-600" />
                                <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">{currentTime.toLocaleDateString([], { month: 'short', day: 'numeric' })}</span>
                             </div>
-                            <div className="flex items-center gap-1.5 px-3 py-1 bg-slate-50 border border-slate-100 rounded-lg">
+                            <div className="flex items-center gap-2 px-4 py-1.5 bg-slate-50 border border-slate-100 rounded-xl hidden sm:flex">
                                <MapPinIcon className="w-3 h-3 text-indigo-600" />
                                <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest truncate max-w-[120px]">
                                  {selectedEventIds.length > 1 ? 'Multi-Site' : (events.find(e => e.id === selectedEventIds[0])?.address || 'Standard')}
@@ -580,40 +613,41 @@ export function VerifierDashboard({
                       </div>
 
                       {/* Performance Grid */}
-                      <div className="mb-8 shrink-0">
+                      <div className="mb-6 shrink-0">
                         <AnalyticsPanel
                           totalScans={myScansCount}
                           verifiedCount={verifiedCount}
                           duplicateCount={duplicateCount}
                           invalidCount={invalidCount}
+                          compact
                         />
                       </div>
 
-                      <div className="grid grid-cols-2 gap-4 mb-8 shrink-0">
-                         <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5 group hover:border-indigo-500/30 transition-all">
-                              <div className="flex items-center justify-between mb-4">
+                      <div className="grid grid-cols-2 gap-4 mb-6 shrink-0">
+                         <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 group hover:border-indigo-500/30 transition-all shadow-sm">
+                              <div className="flex items-center justify-between mb-3">
                                 <div className="p-2 bg-indigo-500/10 rounded-xl">
                                   <UsersIcon className={`w-4 h-4 text-indigo-600`}/>
                                 </div>
                                 <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Live</span>
                               </div>
-                              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Population</p>
+                              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Pop</p>
                               <p className="text-2xl font-black text-slate-900 leading-none tabular-nums">{totalEventParticipants}</p>
                          </div>
-                         <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5 group hover:border-purple-500/30 transition-all">
-                              <div className="flex items-center justify-between mb-4">
+                         <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 group hover:border-purple-500/30 transition-all shadow-sm">
+                              <div className="flex items-center justify-between mb-3">
                                 <div className="p-2 bg-purple-500/10 rounded-xl">
                                   <ActivityIcon className="w-4 h-4 text-purple-600"/>
                                 </div>
                                 <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Rate</span>
                               </div>
-                              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Efficiency</p>
-                              <p className="text-2xl font-black text-slate-900 leading-none tabular-nums">{Math.round((verifiedCount / (approvedCount || 1)) * 100)}%</p>
+                              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Eff</p>
+                              <p className="text-2xl font-black text-slate-900 leading-none tabular-nums text-purple-600">{Math.round((verifiedCount / (approvedCount || 1)) * 100)}%</p>
                          </div>
                       </div>
 
                       {/* Override Entry Terminal */}
-                      <div className="bg-slate-50 rounded-[2rem] p-6 mb-8 shrink-0 border border-slate-200 relative overflow-hidden group/manual">
+                      <div className="bg-slate-50 rounded-[2rem] p-5 mb-6 shrink-0 border border-slate-200 relative overflow-hidden group/manual shadow-sm">
                          <div className="absolute top-0 right-0 w-32 h-32 bg-indigo-600/5 rounded-full blur-3xl -mr-16 -mt-16" />
                          <p className="text-[10px] font-bold text-slate-400 uppercase tracking-[0.3em] mb-4 flex items-center gap-2">
                            <ScanIcon className="w-3 h-3 text-indigo-600" /> Override Entry Terminal
@@ -623,68 +657,58 @@ export function VerifierDashboard({
                              type="text"
                              value={manualCode}
                              onChange={(e) => setManualCode(e.target.value)}
-                             placeholder="Enter Signature Code"
-                             className="flex-1 bg-white border border-slate-200 rounded-xl px-4 py-4 text-sm font-bold uppercase tracking-wider focus:border-indigo-500 outline-none transition-all placeholder:text-slate-400 text-slate-900 min-w-0"
+                             placeholder="Code..."
+                             className="flex-1 bg-white border border-slate-200 rounded-xl px-4 py-3 text-sm font-black uppercase tracking-wider focus:border-indigo-500 outline-none transition-all placeholder:text-slate-400 text-slate-900 min-w-0"
                             />
                             <button 
                              type="submit"
                              disabled={!manualCode.trim() || isProcessingManual}
-                             className="shrink-0 w-14 h-14 bg-indigo-600 rounded-xl text-white font-bold flex items-center justify-center hover:bg-indigo-500 active:scale-90 transition-all disabled:opacity-30 shadow-lg shadow-indigo-600/20"
+                             className="shrink-0 w-12 h-12 bg-indigo-600 rounded-xl text-white font-bold flex items-center justify-center hover:bg-indigo-500 active:scale-90 transition-all disabled:opacity-30 shadow-lg shadow-indigo-600/20"
                             >
-                             {isProcessingManual ? <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" /> : <ShieldIcon className="w-6 h-6" />}
+                             {isProcessingManual ? <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" /> : <ShieldIcon className="w-5 h-5" />}
                             </button>
                          </form>
                       </div>
 
                       {/* Live Event Stream */}
-                      <div className="flex-1 flex flex-col min-h-[300px]">
-                         <div className="flex items-center justify-between mb-6 shrink-0">
-                            <div className="flex items-center gap-3">
+                      <div className="flex-1 flex flex-col min-h-0">
+                         <div className="flex items-center justify-between mb-4 shrink-0 px-1">
+                            <div className="flex items-center gap-2">
                               <div className="w-1.5 h-1.5 bg-indigo-600 rounded-full animate-pulse" />
-                              <span className="text-[10px] font-black text-slate-400 uppercase tracking-[0.4em]">Live Log Stream</span>
+                              <span className="text-[10px] font-black text-slate-400 uppercase tracking-[0.4em]">Log Stream</span>
                             </div>
-                            <button 
-                              className="px-3 py-1 bg-slate-50 border border-slate-200 rounded-lg text-[9px] font-bold text-slate-500 uppercase tracking-widest hover:bg-slate-100 transition-colors"
-                              onClick={() => setShowStats(!showStats)}
-                            >
-                              Comprehensive View
-                            </button>
                          </div>
                          
-                         <div className="flex-1 space-y-3 -mx-2 px-2 pb-6">
+                         <div className="flex-1 space-y-3 px-1 pb-4">
                            {scanHistory.length === 0 ? (
-                             <div className="h-40 flex flex-col items-center justify-center text-slate-400">
-                               <div className="w-12 h-12 bg-slate-50 border border-slate-200 rounded-2xl flex items-center justify-center mb-4">
-                                 <ActivityIcon className="w-6 h-6 text-slate-400" />
-                               </div>
-                               <p className="text-[9px] font-bold uppercase tracking-[0.3em] text-center">Awaiting Signal...<br/>Terminal Ready</p>
+                             <div className="h-full flex flex-col items-center justify-center text-slate-400 bg-slate-50/50 rounded-2xl border border-dashed border-slate-200 min-h-[140px]">
+                               <p className="text-[9px] font-black uppercase tracking-[0.3em] text-center text-slate-400 leading-relaxed">No Recent Signal Activity</p>
                              </div>
                            ) : (
-                             scanHistory.map((log, idx) => (
+                             scanHistory.slice(0, 3).map((log, idx) => (
                                <motion.div 
                                  key={idx}
                                  initial={{ opacity: 0, x: -10 }}
                                  animate={{ opacity: 1, x: 0 }}
-                                 className="flex items-center justify-between p-4 bg-slate-50 border border-slate-200 rounded-2xl hover:border-indigo-300 transition-all group"
+                                 className="flex items-center justify-between p-3.5 bg-white border border-slate-100 rounded-2xl hover:border-indigo-200 hover:shadow-sm transition-all group"
                                >
-                                 <div className="flex items-center gap-4 min-w-0">
-                                   <div className={`w-10 h-10 shrink-0 rounded-xl flex items-center justify-center transition-colors ${
+                                 <div className="flex items-center gap-3 min-w-0">
+                                   <div className={`w-9 h-9 shrink-0 rounded-lg flex items-center justify-center transition-colors ${
                                      log.status === 'verified' ? 'bg-emerald-50 text-emerald-600' : 
                                      log.status === 'duplicate' ? 'bg-amber-50 text-amber-600' : 'bg-red-50 text-red-600'
                                    }`}>
-                                      <UserIcon className="w-5 h-5" />
+                                      <UserIcon className="w-4 h-4" />
                                    </div>
                                    <div className="min-w-0">
-                                      <p className="text-sm font-bold text-slate-900 truncate">{log.participant.name}</p>
-                                      <div className="flex items-center gap-2">
-                                        <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest truncate max-w-[100px]">{log.participant.qrCode}</span>
-                                        <span className="w-1 h-1 bg-slate-200 rounded-full" />
-                                        <span className="text-[9px] font-bold text-slate-500 uppercase tracking-widest">{log.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                                      <p className="text-sm font-black text-slate-900 truncate">{log.participant.name}</p>
+                                      <div className="flex items-center gap-2 mt-0.5">
+                                        <span className="text-[9px] font-black text-indigo-600/60 uppercase tracking-widest truncate max-w-[80px]">{log.participant.qrCode}</span>
+                                        <span className="text-[9px] font-bold text-slate-400 uppercase tracking-widest">{log.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
                                       </div>
                                    </div>
                                  </div>
-                                 <div className="shrink-0">
-                                    <div className={`text-[8px] font-black uppercase tracking-[0.2em] px-2 py-1 rounded-md border ${
+                                 <div className="shrink-0 ml-3">
+                                    <div className={`text-[8px] font-black uppercase tracking-[0.1em] px-2 py-1 rounded-lg border ${
                                       log.status === 'verified' ? 'text-emerald-600 bg-emerald-50 border-emerald-100' : 
                                       log.status === 'duplicate' ? 'text-amber-600 bg-amber-50 border-amber-100' : 'text-red-600 bg-red-50 border-red-100'
                                     }`}>

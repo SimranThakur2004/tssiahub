@@ -145,7 +145,7 @@ export function QRScanner({ onScan, onClose, inline = false }: QRScannerProps) {
   };
 
   return (
-    <div className={inline ? "w-full min-h-[400px] flex flex-col items-center justify-center bg-slate-50/50 p-4 relative" : "fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm"}>
+    <div className={inline ? "w-full h-full flex flex-col items-center justify-center bg-slate-50/50 p-4 relative overflow-hidden" : "fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm"}>
       <motion.div 
         initial={{ opacity: 0, scale: 0.95, y: 20 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}

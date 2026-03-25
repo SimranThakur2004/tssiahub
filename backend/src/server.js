@@ -14,6 +14,8 @@ dotenv.config({ path: `${__dirname}/../.env` });
 import authRoutes from './routes/auth.js';
 import eventsRoutes from './routes/events.js';
 import participantsRoutes from './routes/participants.js';
+import verifierRoutes from './routes/verifiers.js';
+import templateRoutes from './routes/templates.js';
 import verificationRoutes from './routes/verification.js';
 
 // Initialize express app
@@ -38,7 +40,11 @@ app.get('/api/health', (req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/events', eventsRoutes);
 app.use('/api/participants', participantsRoutes);
+app.use('/api/verifiers', verifierRoutes);
+app.use('/api/templates', templateRoutes);
 app.use('/api/verification', verificationRoutes);
+
+
 
 // Error handling middleware
 app.use((err, req, res, next) => {

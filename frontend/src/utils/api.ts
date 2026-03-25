@@ -87,19 +87,102 @@ export class BackendAPI {
     throw new Error('Failed to fetch event');
   }
 
-  // Participants endpoints
-  static async registerForEvent(data: {
-    name: string;
-    email: string;
-    phone?: string;
-    eventId: string;
-    eventName: string;
-    designation?: string;
-    organization?: string;
-    gstNumber?: string;
-    tssiaMembershipNumber?: string;
-    customData?: Record<string, any>;
-  }) {
+  static async addEvent(eventData: any) {
+    const token = this.getToken();
+    const response = await fetch(`${API_BASE_URL}/events`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`
+      },
+      body: JSON.stringify(eventData)
+    });
+    const result = await response.json();
+    if (response.ok) {
+      return result;
+    }
+    throw new Error(result.error || 'Failed to create event');
+  }
+
+  static async updateEvent(id: string, eventData: any) {
+    const token = this.getToken();
+    const response = await fetch(`${API_BASE_URL}/events/${id}`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`
+      },
+      body: JSON.stringify(eventData)
+    });
+    const result = await response.json();
+    if (response.ok) {
+      return result;
+    }
+    throw new Error(result.error || 'Failed to update event');
+  }
+
+  static async deleteEvent(id: string) {
+    const token = this.getToken();
+    const response = await fetch(`${API_BASE_URL}/events/${id}`, {
+      method: 'DELETE',
+      headers: { 'Authorization': `Bearer ${token}` }
+    });
+    if (response.ok) {
+      return await response.json();
+    }
+    throw new Error('Failed to delete event');
+  }
+
+  // Scan Logs
+  static async getScanLogs(eventId?: string) {
+    const token = this.getToken() || this.getVerifierToken();
+    const endpoint = eventId
+      ? `${API_BASE_URL}/verification/logs?eventId=${eventId}`
+      : `${API_BASE_URL}/verification/logs`;
+
+    const response = await fetch(endpoint, {
+      headers: { 'Authorization': `Bearer ${token}` }
+    });
+    if (response.ok) {
+      return await response.json();
+    }
+    return [];
+  }
+
+  static async addScanLog(logData: any) {
+    const token = this.getToken() || this.getVerifierToken();
+    const response = await fetch(`${API_BASE_URL}/verification/logs`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`
+      },
+      body: JSON.stringify(logData)
+    });
+    const result = await response.json();
+    if (response.ok) {
+      return result;
+    }
+    throw new Error(result.error || 'Failed to add scan log');
+  }
+
+  // Participants
+  static async getParticipants(eventId?: string) {
+    const token = this.getToken() || this.getVerifierToken();
+    const endpoint = eventId
+      ? `${API_BASE_URL}/events/${eventId}/participants`
+      : `${API_BASE_URL}/participants`;
+
+    const response = await fetch(endpoint, {
+      headers: { 'Authorization': `Bearer ${token}` }
+    });
+    if (response.ok) {
+      return await response.json();
+    }
+    throw new Error('Failed to fetch participants');
+  }
+
+  static async registerForEvent(data: any) {
     const response = await fetch(`${API_BASE_URL}/participants/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -112,21 +195,59 @@ export class BackendAPI {
     throw new Error(result.error || 'Registration failed');
   }
 
-  static async getParticipantByQR(qrCode: string) {
-    const response = await fetch(`${API_BASE_URL}/participants/by-qr/${qrCode}`);
+  static async updateParticipant(id: string, data: any) {
+    const token = this.getToken() || this.getVerifierToken();
+    const response = await fetch(`${API_BASE_URL}/participants/${id}/status`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`
+      },
+      body: JSON.stringify(data)
+    });
+    const result = await response.json();
+    if (response.ok) {
+      return result;
+    }
+    throw new Error(result.error || 'Failed to update participant');
+  }
+
+  static async updateParticipantStatus(id: string, status: string, approvalStatus?: string) {
+    return this.updateParticipant(id, { status, approvalStatus });
+  }
+
+  static async addParticipantByAdmin(data: any) {
+    const token = this.getToken();
+    const response = await fetch(`${API_BASE_URL}/participants/register`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`
+      },
+      body: JSON.stringify({ ...data, approvalStatus: 'approved' })
+    });
+    const result = await response.json();
+    if (response.ok) {
+      return result;
+    }
+    throw new Error(result.error || 'Failed to add participant');
+  }
+
+  static async deleteParticipant(id: string) {
+    const token = this.getToken();
+    const response = await fetch(`${API_BASE_URL}/participants/${id}`, {
+      method: 'DELETE',
+      headers: { 'Authorization': `Bearer ${token}` }
+    });
     if (response.ok) {
       return await response.json();
     }
-    return null;
+    throw new Error('Failed to delete participant');
   }
 
-  // Verification endpoints
+  // Verification
   static async scanQRCode(qrCode: string, eventId: string): Promise<QRValidationResult> {
     const token = this.getVerifierToken();
-    if (!token) {
-      throw new Error('Not authenticated');
-    }
-
     const response = await fetch(`${API_BASE_URL}/verification/scan`, {
       method: 'POST',
       headers: {
@@ -135,167 +256,110 @@ export class BackendAPI {
       },
       body: JSON.stringify({ qrCode, eventId })
     });
-
     const data = await response.json();
-    
     if (response.ok) {
-      return {
-        status: 'success',
-        message: data.message,
-        participant: data.participant
-      };
+      return { status: 'success', message: data.message, participant: data.participant };
     } else {
-      return {
-        status: data.status || 'invalid',
-        message: data.message || data.error || 'Validation failed',
-        participant: data.participant
-      };
+      return { status: data.status || 'invalid', message: data.message || data.error || 'Validation failed', participant: data.participant };
     }
   }
 
-  static async getVerificationStats(eventId: string) {
-    const token = this.getVerifierToken() || this.getToken();
-    if (!token) {
-      throw new Error('Not authenticated');
-    }
-
-    const response = await fetch(`${API_BASE_URL}/verification/stats/event/${eventId}`, {
+  // Verifiers
+  static async getVerifierAccounts() {
+    const token = this.getToken();
+    const response = await fetch(`${API_BASE_URL}/verifiers`, {
       headers: { 'Authorization': `Bearer ${token}` }
     });
-
     if (response.ok) {
       return await response.json();
     }
-    throw new Error('Failed to fetch statistics');
+    throw new Error('Failed to fetch verifiers');
   }
 
-  static async getScanLogs(eventId?: string) {
-    const token = this.getVerifierToken() || this.getToken();
-    if (!token) {
-      throw new Error('Not authenticated');
-    }
-
-    const endpoint = eventId
-      ? `${API_BASE_URL}/verification/logs/event/${eventId}`
-      : `${API_BASE_URL}/verification/logs/verifier`;
-
-    const response = await fetch(endpoint, {
-      headers: { 'Authorization': `Bearer ${token}` }
-    });
-
-    if (response.ok) {
-      return await response.json();
-    }
-    throw new Error('Failed to fetch scan logs');
-  }
-
-  static async verifyParticipant(participantId: string) {
-    const token = this.getVerifierToken();
-    if (!token) {
-      throw new Error('Not authenticated');
-    }
-
-    const response = await fetch(`${API_BASE_URL}/participants/${participantId}/verify`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${token}`
-      }
-    });
-
-    if (response.ok) {
-      return await response.json();
-    }
-    throw new Error('Verification failed');
-  }
-
-  static async getParticipants(eventId?: string) {
+  static async addVerifierAccount(data: any) {
     const token = this.getToken();
-    if (!token) {
-      throw new Error('Not authenticated');
-    }
-
-    const endpoint = eventId
-      ? `${API_BASE_URL}/events/${eventId}/participants`
-      : `${API_BASE_URL}/participants`;
-
-    const response = await fetch(endpoint, {
-      headers: { 'Authorization': `Bearer ${token}` }
-    });
-
-    if (response.ok) {
-      return await response.json();
-    }
-    throw new Error('Failed to fetch participants');
-  }
-
-  static async updateParticipantStatus(
-    participantId: string,
-    status: string,
-    approvalStatus?: string
-  ) {
-    const token = this.getToken();
-    if (!token) {
-      throw new Error('Not authenticated');
-    }
-
-    const response = await fetch(
-      `${API_BASE_URL}/participants/${participantId}/status`,
-      {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({ status, approvalStatus })
-      }
-    );
-
-    if (response.ok) {
-      return await response.json();
-    }
-    throw new Error('Failed to update participant status');
-  }
-
-  static async bulkApproveParticipants(participantIds: string[]) {
-    const token = this.getToken();
-    if (!token) {
-      throw new Error('Not authenticated');
-    }
-
-    const response = await fetch(`${API_BASE_URL}/participants/bulk/approve`, {
+    const response = await fetch(`${API_BASE_URL}/verifiers`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${token}`
       },
-      body: JSON.stringify({ participantIds })
+      body: JSON.stringify(data)
     });
+    const result = await response.json();
+    if (response.ok) {
+      return result;
+    }
+    throw new Error(result.error || 'Failed to create verifier');
+  }
 
+  static async updateVerifierAccount(id: string, data: any) {
+    const token = this.getToken();
+    const response = await fetch(`${API_BASE_URL}/verifiers/${id}`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`
+      },
+      body: JSON.stringify(data)
+    });
+    const result = await response.json();
+    if (response.ok) {
+      return result;
+    }
+    throw new Error(result.error || 'Failed to update verifier');
+  }
+
+  static async removeVerifierAccount(id: string) {
+    const token = this.getToken();
+    const response = await fetch(`${API_BASE_URL}/verifiers/${id}`, {
+      method: 'DELETE',
+      headers: { 'Authorization': `Bearer ${token}` }
+    });
     if (response.ok) {
       return await response.json();
     }
-    throw new Error('Failed to approve participants');
+    throw new Error('Failed to delete verifier');
   }
 
-  static async bulkDenyParticipants(participantIds: string[]) {
+  // Templates
+  static async getTicketTemplates() {
     const token = this.getToken();
-    if (!token) {
-      throw new Error('Not authenticated');
+    const response = await fetch(`${API_BASE_URL}/templates/tickets`, {
+      headers: { 'Authorization': `Bearer ${token}` }
+    });
+    if (response.ok) {
+      return await response.json();
     }
+    return [];
+  }
 
-    const response = await fetch(`${API_BASE_URL}/participants/bulk/deny`, {
+  static async saveTicketTemplate(data: any) {
+    const token = this.getToken();
+    const response = await fetch(`${API_BASE_URL}/templates/tickets`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${token}`
       },
-      body: JSON.stringify({ participantIds })
+      body: JSON.stringify(data)
     });
+    const result = await response.json();
+    if (response.ok) {
+      return result;
+    }
+    throw new Error(result.error || 'Failed to save template');
+  }
 
+  static async deleteTicketTemplate(id: string) {
+    const token = this.getToken();
+    const response = await fetch(`${API_BASE_URL}/templates/tickets/${id}`, {
+      method: 'DELETE',
+      headers: { 'Authorization': `Bearer ${token}` }
+    });
     if (response.ok) {
       return await response.json();
     }
-    throw new Error('Failed to deny participants');
+    throw new Error('Failed to delete template');
   }
 }
