@@ -38,13 +38,33 @@ router.get('/', async (req, res) => {
   try {
     const events = await allAsync('SELECT * FROM events ORDER BY date DESC');
     
-    // Get participants count and custom fields for each event
+    // Get all associated data for each event
     for (let event of events) {
+      // Get participants count
       const countResult = await getAsync('SELECT COUNT(*) as count FROM participants WHERE eventId = ?', [event.id]);
       event.participantCount = countResult?.count || 0;
 
-      const fields = await allAsync('SELECT * FROM customFields WHERE eventId = ? ORDER BY orderIndex', [event.id]);
-      event.customFields = fields;
+      // Get custom fields
+      const customFields = await allAsync('SELECT * FROM customFields WHERE eventId = ? ORDER BY orderIndex', [event.id]);
+      event.customFields = customFields.map(f => ({
+        ...f,
+        required: !!f.required,
+        enabled: !!f.enabled,
+        options: f.options ? JSON.parse(f.options) : undefined
+      }));
+
+      // Get configurations
+      event.landingPageConfig = await getAsync('SELECT * FROM landingPageConfig WHERE eventId = ?', [event.id]);
+      if (event.landingPageConfig && event.landingPageConfig.customSections) {
+        event.landingPageConfig.customSections = JSON.parse(event.landingPageConfig.customSections);
+      }
+
+      event.ticketConfig = await getAsync('SELECT * FROM ticketConfig WHERE eventId = ?', [event.id]);
+      
+      event.successPageConfig = await getAsync('SELECT * FROM successPageConfig WHERE eventId = ?', [event.id]);
+      if (event.successPageConfig && event.successPageConfig.customNotes) {
+        event.successPageConfig.customNotes = JSON.parse(event.successPageConfig.customNotes);
+      }
     }
 
     res.json(events);
@@ -63,25 +83,33 @@ router.get('/:id', async (req, res) => {
       return res.status(404).json({ error: 'Event not found' });
     }
 
-    // Get custom fields
-    const customFields = await allAsync('SELECT * FROM customFields WHERE eventId = ? ORDER BY orderIndex', [event.id]);
-    event.customFields = customFields;
-
-    // Get landing page config
-    const landingConfig = await getAsync('SELECT * FROM landingPageConfig WHERE eventId = ?', [event.id]);
-    event.landingPageConfig = landingConfig;
-
-    // Get ticket config
-    const ticketConfig = await getAsync('SELECT * FROM ticketConfig WHERE eventId = ?', [event.id]);
-    event.ticketConfig = ticketConfig;
-
-    // Get success page config
-    const successConfig = await getAsync('SELECT * FROM successPageConfig WHERE eventId = ?', [event.id]);
-    event.successPageConfig = successConfig;
-
     // Get participants count
     const countResult = await getAsync('SELECT COUNT(*) as count FROM participants WHERE eventId = ?', [event.id]);
     event.participantCount = countResult?.count || 0;
+
+    // Get custom fields
+    const customFields = await allAsync('SELECT * FROM customFields WHERE eventId = ? ORDER BY orderIndex', [event.id]);
+    event.customFields = customFields.map(f => ({
+      ...f,
+      required: !!f.required,
+      enabled: !!f.enabled,
+      options: f.options ? JSON.parse(f.options) : undefined
+    }));
+
+    // Get landing page config
+    event.landingPageConfig = await getAsync('SELECT * FROM landingPageConfig WHERE eventId = ?', [event.id]);
+    if (event.landingPageConfig && event.landingPageConfig.customSections) {
+      event.landingPageConfig.customSections = JSON.parse(event.landingPageConfig.customSections);
+    }
+
+    // Get ticket config
+    event.ticketConfig = await getAsync('SELECT * FROM ticketConfig WHERE eventId = ?', [event.id]);
+
+    // Get success page config
+    event.successPageConfig = await getAsync('SELECT * FROM successPageConfig WHERE eventId = ?', [event.id]);
+    if (event.successPageConfig && event.successPageConfig.customNotes) {
+      event.successPageConfig.customNotes = JSON.parse(event.successPageConfig.customNotes);
+    }
 
     res.json(event);
   } catch (error) {
@@ -93,7 +121,11 @@ router.get('/:id', async (req, res) => {
 // Create event (Admin only)
 router.post('/', authMiddleware, adminMiddleware, async (req, res) => {
   try {
-    const { title, date, startTime, endDate, endTime, address, description, imageUrl, eventFor, participantCount } = req.body;
+    const { 
+      title, date, startTime, endDate, endTime, address, description, 
+      imageUrl, eventFor, participantCount, customFields, 
+      landingPageConfig, ticketConfig, successPageConfig 
+    } = req.body;
 
     if (!title || !date || !address) {
       return res.status(400).json({ error: 'Title, date, and address are required' });
@@ -101,14 +133,77 @@ router.post('/', authMiddleware, adminMiddleware, async (req, res) => {
 
     const eventId = uuidv4();
 
+    // Insert main event record
     await runAsync(
       `INSERT INTO events (id, title, date, startTime, endDate, endTime, address, description, imageUrl, eventFor, participantCount)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [eventId, title, date, startTime, endDate || date, endTime, address, description, imageUrl, eventFor || 'all', participantCount || 0]
     );
 
+    // Insert custom fields
+    if (Array.isArray(customFields)) {
+      for (let field of customFields) {
+        const fieldId = uuidv4();
+        await runAsync(
+          `INSERT INTO customFields (id, eventId, label, type, placeholder, required, enabled, orderIndex, options)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            fieldId, eventId, field.label, field.type, field.placeholder || '',
+            field.required ? 1 : 0, field.enabled ? 1 : 0, field.order || 0,
+            field.options ? JSON.stringify(field.options) : null
+          ]
+        );
+      }
+    }
+
+    // Insert landing page config
+    if (landingPageConfig) {
+      await runAsync(
+        `INSERT INTO landingPageConfig (id, eventId, heroTitle, heroSubtitle, showImage, showCountdown, showVenue, showSchedule, customSections)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          uuidv4(), eventId, landingPageConfig.heroTitle || '', landingPageConfig.heroSubtitle || '',
+          landingPageConfig.showImage ? 1 : 0, landingPageConfig.showCountdown ? 1 : 0,
+          landingPageConfig.showVenue ? 1 : 0, landingPageConfig.showSchedule ? 1 : 0,
+          JSON.stringify(landingPageConfig.customSections || [])
+        ]
+      );
+    }
+
+    // Insert ticket config
+    if (ticketConfig) {
+      await runAsync(
+        `INSERT INTO ticketConfig (id, eventId, enabled, prefix, template, showQR, showLogo, customMessage)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          uuidv4(), eventId, ticketConfig.enabled ? 1 : 0, ticketConfig.prefix || 'TSSIA',
+          ticketConfig.template || 'standard', ticketConfig.showQR ? 1 : 0,
+          ticketConfig.showLogo ? 1 : 0, ticketConfig.customMessage || ''
+        ]
+      );
+    }
+
+    // Insert success page config
+    if (successPageConfig) {
+      await runAsync(
+        `INSERT INTO successPageConfig (id, eventId, eventBrief, adminQuote, customNotes)
+         VALUES (?, ?, ?, ?, ?)`,
+        [
+          uuidv4(), eventId, successPageConfig.eventBrief || '', successPageConfig.adminQuote || '',
+          JSON.stringify(successPageConfig.customNotes || [])
+        ]
+      );
+    }
+
     const event = await getAsync('SELECT * FROM events WHERE id = ?', [eventId]);
-    event.customFields = [];
+    
+    // Fetch associated data for the response
+    const fields = await allAsync('SELECT * FROM customFields WHERE eventId = ? ORDER BY orderIndex', [eventId]);
+    event.customFields = fields.map(f => ({ ...f, required: !!f.required, enabled: !!f.enabled, options: f.options ? JSON.parse(f.options) : undefined }));
+    
+    event.landingPageConfig = landingPageConfig;
+    event.ticketConfig = ticketConfig;
+    event.successPageConfig = successPageConfig;
 
     res.status(201).json(event);
   } catch (error) {
@@ -120,13 +215,73 @@ router.post('/', authMiddleware, adminMiddleware, async (req, res) => {
 // Update event (Admin only)
 router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
   try {
-    const { title, date, startTime, endDate, endTime, address, description, imageUrl, eventFor } = req.body;
+    const { 
+      title, date, startTime, endDate, endTime, address, description, 
+      imageUrl, eventFor, customFields, landingPageConfig, 
+      ticketConfig, successPageConfig 
+    } = req.body;
 
     await runAsync(
       `UPDATE events SET title = ?, date = ?, startTime = ?, endDate = ?, endTime = ?, address = ?, description = ?, imageUrl = ?, eventFor = ?, updatedAt = CURRENT_TIMESTAMP
        WHERE id = ?`,
       [title, date, startTime, endDate, endTime, address, description, imageUrl, eventFor, req.params.id]
     );
+
+    // Update custom fields (delete and re-insert for simplicity)
+    if (customFields) {
+      await runAsync('DELETE FROM customFields WHERE eventId = ?', [req.params.id]);
+      for (let field of customFields) {
+        await runAsync(
+          `INSERT INTO customFields (id, eventId, label, type, placeholder, required, enabled, orderIndex, options)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            uuidv4(), req.params.id, field.label, field.type, field.placeholder || '',
+            field.required ? 1 : 0, field.enabled ? 1 : 0, field.order || 0,
+            field.options ? JSON.stringify(field.options) : null
+          ]
+        );
+      }
+    }
+
+    // Update configs (upsert-like behavior)
+    if (landingPageConfig) {
+      await runAsync('DELETE FROM landingPageConfig WHERE eventId = ?', [req.params.id]);
+      await runAsync(
+        `INSERT INTO landingPageConfig (id, eventId, heroTitle, heroSubtitle, showImage, showCountdown, showVenue, showSchedule, customSections)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          uuidv4(), req.params.id, landingPageConfig.heroTitle || '', landingPageConfig.heroSubtitle || '',
+          landingPageConfig.showImage ? 1 : 0, landingPageConfig.showCountdown ? 1 : 0,
+          landingPageConfig.showVenue ? 1 : 0, landingPageConfig.showSchedule ? 1 : 0,
+          JSON.stringify(landingPageConfig.customSections || [])
+        ]
+      );
+    }
+
+    if (ticketConfig) {
+      await runAsync('DELETE FROM ticketConfig WHERE eventId = ?', [req.params.id]);
+      await runAsync(
+        `INSERT INTO ticketConfig (id, eventId, enabled, prefix, template, showQR, showLogo, customMessage)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          uuidv4(), req.params.id, ticketConfig.enabled ? 1 : 0, ticketConfig.prefix || 'TSSIA',
+          ticketConfig.template || 'standard', ticketConfig.showQR ? 1 : 0,
+          ticketConfig.showLogo ? 1 : 0, ticketConfig.customMessage || ''
+        ]
+      );
+    }
+
+    if (successPageConfig) {
+      await runAsync('DELETE FROM successPageConfig WHERE eventId = ?', [req.params.id]);
+      await runAsync(
+        `INSERT INTO successPageConfig (id, eventId, eventBrief, adminQuote, customNotes)
+         VALUES (?, ?, ?, ?, ?)`,
+        [
+          uuidv4(), req.params.id, successPageConfig.eventBrief || '', successPageConfig.adminQuote || '',
+          JSON.stringify(successPageConfig.customNotes || [])
+        ]
+      );
+    }
 
     const event = await getAsync('SELECT * FROM events WHERE id = ?', [req.params.id]);
 
@@ -144,8 +299,21 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
 // Delete event (Admin only)
 router.delete('/:id', authMiddleware, adminMiddleware, async (req, res) => {
   try {
-    await runAsync('DELETE FROM events WHERE id = ?', [req.params.id]);
-    res.json({ message: 'Event deleted successfully' });
+    const eventId = req.params.id;
+    
+    // Delete from all associated tables
+    await runAsync('DELETE FROM customFields WHERE eventId = ?', [eventId]);
+    await runAsync('DELETE FROM landingPageConfig WHERE eventId = ?', [eventId]);
+    await runAsync('DELETE FROM ticketConfig WHERE eventId = ?', [eventId]);
+    await runAsync('DELETE FROM successPageConfig WHERE eventId = ?', [eventId]);
+    await runAsync('DELETE FROM scanLogs WHERE eventId = ?', [eventId]);
+    // Note: We might want to keep participants or delete them too. 
+    // Usually, it's safer to delete participants if the event is gone.
+    await runAsync('DELETE FROM participants WHERE eventId = ?', [eventId]);
+    
+    await runAsync('DELETE FROM events WHERE id = ?', [eventId]);
+    
+    res.json({ message: 'Event and all associated data deleted successfully' });
   } catch (error) {
     console.error('Error deleting event:', error);
     res.status(500).json({ error: 'Failed to delete event' });

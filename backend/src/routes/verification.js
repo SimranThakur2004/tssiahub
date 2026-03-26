@@ -33,6 +33,42 @@ const allAsync = (sql, params = []) => {
   });
 };
 
+// Get all scan logs (with role-based filtering)
+router.get('/logs', authMiddleware, async (req, res) => {
+  try {
+    const { eventId } = req.query;
+    let logs;
+
+    if (req.user.role === 'admin') {
+      if (eventId) {
+        logs = await allAsync('SELECT * FROM scanLogs WHERE eventId = ? ORDER BY timestamp DESC', [eventId]);
+      } else {
+        logs = await allAsync('SELECT * FROM scanLogs ORDER BY timestamp DESC');
+      }
+    } else if (req.user.role === 'verifier') {
+      // Verifiers can only see logs either for their specific scans or their assigned event
+      if (eventId) {
+        // Check if assigned to this event
+        const verifier = await getAsync('SELECT * FROM verifierAccounts WHERE id = ?', [req.user.id]);
+        if (verifier && (verifier.assignedEventId === eventId || (verifier.assignedEventIds && JSON.parse(verifier.assignedEventIds).includes(eventId)))) {
+          logs = await allAsync('SELECT * FROM scanLogs WHERE eventId = ? ORDER BY timestamp DESC', [eventId]);
+        } else {
+          return res.status(403).json({ error: 'Access denied to this event logs' });
+        }
+      } else {
+        logs = await allAsync('SELECT * FROM scanLogs WHERE verifierId = ? ORDER BY timestamp DESC', [req.user.id]);
+      }
+    } else {
+      return res.status(403).json({ error: 'Access denied' });
+    }
+
+    res.json(logs);
+  } catch (error) {
+    console.error('Error fetching scan logs:', error);
+    res.status(500).json({ error: 'Failed to fetch scan logs' });
+  }
+});
+
 // Scan QR code and verify participant
 router.post('/scan', authMiddleware, verifierMiddleware, async (req, res) => {
   try {

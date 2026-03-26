@@ -81,6 +81,10 @@ export function EventRegistrationPage({
         }
       }
     });
+
+    if (!formData.registrationType) {
+      newErrors.registrationType = 'Please select registration type';
+    }
     setErrors(newErrors);
     
     // Scroll to first error if exists
@@ -235,6 +239,37 @@ export function EventRegistrationPage({
                     )}
                   </div>
                 ))}
+
+                {/* Registration Type (Free/Paid) */}
+                <div id="field-registrationType" className="md:col-span-2">
+                  <label className="block text-xs font-bold text-gray-700 mb-2 ml-1">
+                    Registration Type
+                    <span className="text-fuchsia-600 font-bold ml-1">*</span>
+                  </label>
+                  <div className="relative">
+                    <select
+                      value={formData.registrationType || ''}
+                      onChange={(e) => handleChange('registrationType', e.target.value)}
+                      className={`w-full bg-gray-50 border ${errors.registrationType ? 'border-red-400' : 'border-gray-200'} rounded-xl px-5 py-3.5 appearance-none cursor-pointer pr-10 text-sm md:text-base font-medium focus:bg-white focus:border-violet-500 focus:ring-4 focus:ring-violet-500/10 outline-none transition-all`}
+                    >
+                      <option value="" disabled>Select Registration Type</option>
+                      <option value="free">Free</option>
+                      <option value="paid">Paid</option>
+                    </select>
+                    <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400">
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                    </div>
+                  </div>
+                  {errors.registrationType && (
+                    <motion.p 
+                      initial={{ opacity: 0, y: -5 }} animate={{ opacity: 1, y: 0 }}
+                      className="mt-2 ml-1 text-xs font-bold text-red-500 flex items-center gap-1.5"
+                    >
+                      <AlertCircleIcon className="w-3.5 h-3.5" />
+                      {errors.registrationType}
+                    </motion.p>
+                  )}
+                </div>
               </div>
 
               <div className="pt-8 mt-8 border-t border-gray-100">

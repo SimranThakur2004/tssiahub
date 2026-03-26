@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /* eslint-disable react-refresh/only-export-components */
 import React, { useState, useEffect, createContext, useContext } from 'react';
-import { supabase } from '../lib/supabase';
+import { BackendAPI } from '../utils/api';
 
 export type UserRole = 'admin' | 'verifier' | 'participant';
 
@@ -151,6 +151,7 @@ export interface Event {
 }
 
 // ── Supabase row → app model converters ──────────────────────────────────
+// converter functions updated for backend
 function rowToEvent(r: any): Event {
   return {
     id: r.id,
@@ -158,17 +159,17 @@ function rowToEvent(r: any): Event {
     date: r.date,
     address: r.address,
     description: r.description,
-    participantCount: r.participant_count ?? 0,
-    imageUrl: r.image_url,
-    eventFor: r.event_for as 'members' | 'all',
-    startTime: r.start_time,
-    endDate: r.end_date,
-    endTime: r.end_time,
-    customFields: r.custom_fields ?? [],
-    landingPageConfig: r.landing_page_config ?? defaultLandingPageConfig,
-    ticketConfig: r.ticket_config ?? defaultTicketConfig,
-    successPageConfig: r.success_page_config ?? undefined,
-    isDeleted: r.is_deleted ?? false,
+    participantCount: r.participantCount ?? r.participant_count ?? 0,
+    imageUrl: r.imageUrl ?? r.image_url,
+    eventFor: (r.eventFor ?? r.event_for) as 'members' | 'all',
+    startTime: r.startTime ?? r.start_time,
+    endDate: r.endDate ?? r.end_date,
+    endTime: r.endTime ?? r.end_time,
+    customFields: typeof r.customFields === 'string' ? JSON.parse(r.customFields) : (r.customFields || []),
+    landingPageConfig: typeof r.landingPageConfig === 'string' ? JSON.parse(r.landingPageConfig) : (r.landingPageConfig || defaultLandingPageConfig),
+    ticketConfig: typeof r.ticketConfig === 'string' ? JSON.parse(r.ticketConfig) : (r.ticketConfig || defaultTicketConfig),
+    successPageConfig: typeof r.successPageConfig === 'string' ? JSON.parse(r.successPageConfig) : (r.successPageConfig || undefined),
+    isDeleted: !!r.isDeleted || !!r.is_deleted || r.title?.startsWith('[DELETED]'),
   };
 }
 
@@ -178,19 +179,19 @@ function rowToParticipant(r: any): Participant {
     name: r.name,
     email: r.email,
     phone: r.phone ?? '',
-    eventId: r.event_id,
-    eventName: r.event_name,
-    role: r.role as UserRole,
-    status: r.status,
-    registeredAt: r.registered_at,
-    verifiedAt: r.verified_at ?? undefined,
-    qrCode: r.qr_code,
+    eventId: r.eventId ?? r.event_id,
+    eventName: r.eventName ?? r.event_name,
+    role: (r.role as UserRole) || 'participant',
+    status: (r.status as any) || 'registered',
+    registeredAt: r.registeredAt ?? r.registered_at,
+    verifiedAt: r.verifiedAt ?? r.verified_at,
+    qrCode: r.qrCode ?? r.qr_code,
     designation: r.designation,
     organization: r.organization,
-    gstNumber: r.gst_number,
-    tssiaMembershipNumber: r.tssia_membership_number,
-    approvalStatus: r.approval_status,
-    customData: r.custom_data ?? undefined,
+    gstNumber: r.gstNumber ?? r.gst_number,
+    tssiaMembershipNumber: r.tssiaMembershipNumber ?? r.tssia_membership_number,
+    approvalStatus: (r.approvalStatus ?? r.approval_status) as any || 'pending',
+    customData: typeof r.customData === 'string' ? JSON.parse(r.customData) : (r.customData ?? undefined),
   };
 }
 
@@ -200,20 +201,20 @@ function rowToVerifier(r: any): VerifierAccount {
     email: r.email,
     password: r.password,
     name: r.name,
-    assignedEventId: r.assigned_event_id ?? '',
-    assignedEventIds: r.assigned_event_ids ?? [],
-    schedules: r.schedules ?? [],
+    assignedEventId: r.assignedEventId ?? r.assigned_event_id ?? '',
+    assignedEventIds: typeof r.assignedEventIds === 'string' ? JSON.parse(r.assignedEventIds) : (r.assignedEventIds ?? []),
+    schedules: typeof r.schedules === 'string' ? JSON.parse(r.schedules) : (r.schedules ?? []),
   };
 }
 
 function rowToScanLog(r: any): ScanLog {
   return {
     id: r.id,
-    eventId: r.event_id,
-    verifierId: r.verifier_id,
-    verifierEmail: r.verifier_email,
-    participantId: r.participant_id,
-    participantName: r.participant_name,
+    eventId: r.eventId ?? r.event_id,
+    verifierId: r.verifierId ?? r.verifier_id,
+    verifierEmail: r.verifierEmail ?? r.verifier_email,
+    participantId: r.participantId ?? r.participant_id,
+    participantName: r.participantName ?? r.participant_name,
     timestamp: r.timestamp,
   };
 }
@@ -267,7 +268,7 @@ interface AuthContextType {
   updateEvent: (id: string, event: Partial<Event>) => Promise<void>;
   deleteEvent: (id: string) => Promise<void>;
   updateParticipantRole: (participantId: string, role: UserRole) => Promise<void>;
-  updateParticipantStatus: (participantId: string, status: Participant['status']) => Promise<void>;
+  updateParticipantStatus: (participantId: string, status: Participant['status'], approvalStatus?: Participant['approvalStatus']) => Promise<void>;
   updateParticipant: (participantId: string, data: Partial<Participant>) => Promise<void>;
   getParticipantByQR: (qrCode: string) => Participant | undefined;
   registerForEvent: (data: Omit<Participant, 'id' | 'role' | 'status' | 'registeredAt' | 'qrCode' | 'approvalStatus' | 'eventName'>) => Promise<void>;
@@ -297,67 +298,110 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [ticketTemplates, setTicketTemplates] = useState<TicketTemplate[]>([]);
   const [isLoadingEvents, setIsLoadingEvents] = useState(true);
 
-  // ── Initial data fetch ──────────────────────────────────────────────────
+  // Load user from token on startup
   useEffect(() => {
-    const load = async () => {
+    const token = BackendAPI.getToken() || BackendAPI.getVerifierToken();
+    if (token) {
+      fetch('http://localhost:5000/api/auth/verify', {
+        headers: { 'Authorization': `Bearer ${token}` }
+      })
+      .then(res => res.json())
+      .then(data => {
+        if (data.valid) {
+          setUser(data.user);
+        } else {
+          BackendAPI.logout();
+        }
+      })
+      .catch(err => {
+        console.error('Auth verification failed', err);
+        BackendAPI.logout();
+      });
+    }
+  }, []);
+
+  // Sync data when authenticated
+  useEffect(() => {
+    if (!user) return;
+
+    const loadData = async () => {
       setIsLoadingEvents(true);
       try {
-        const [evRes, partRes, verRes, logRes, tmplRes] = await Promise.all([
-          supabase.from('events').select('*').order('date', { ascending: true }),
-          supabase.from('participants').select('*').order('registered_at', { ascending: false }),
-          supabase.from('verifier_accounts').select('*'),
-          supabase.from('scan_logs').select('*').order('timestamp', { ascending: false }),
-          supabase.from('ticket_templates').select('*'),
-        ]);
+        if (user.role === 'admin') {
+          const [evData, partData, verData, tmplData] = await Promise.all([
+            BackendAPI.getEvents(),
+            BackendAPI.getParticipants(),
+            BackendAPI.getVerifierAccounts(),
+            BackendAPI.getTicketTemplates(),
+          ]);
 
-        if (evRes.data)   setEvents(evRes.data.map(rowToEvent));
-        if (partRes.data) setParticipants(partRes.data.map(rowToParticipant));
-        if (verRes.data)  setVerifierAccounts(verRes.data.map(rowToVerifier));
-        if (logRes.data)  setScanLogs(logRes.data.map(rowToScanLog));
-        if (tmplRes.data) setTicketTemplates(
-          tmplRes.data.map((r: any): TicketTemplate => ({ id: r.id, name: r.name, design: r.design, createdAt: r.created_at }))
-        );
+          setEvents(evData.map(rowToEvent));
+          setParticipants(partData.map(rowToParticipant));
+          setVerifierAccounts(verData.map(rowToVerifier));
+          setTicketTemplates(tmplData.map((r: any): TicketTemplate => ({ id: r.id, name: r.name, design: r.design, createdAt: r.createdAt ?? r.created_at })));
+          
+          try {
+            const logsData = await BackendAPI.getScanLogs();
+            setScanLogs(logsData.map(rowToScanLog));
+          } catch (e) {
+            console.warn('Failed to load scan logs:', e);
+          }
+        } else if (user.role === 'verifier') {
+          // Verifiers fetch assigned event and participants for that event
+          const assignedId = user.assignedEventId;
+          const assignedIds = user.assignedEventIds || (assignedId ? [assignedId] : []);
+          
+          if (assignedIds.length > 0) {
+            const evPromises = assignedIds.map(id => BackendAPI.getEvent(id));
+            const partPromises = assignedIds.map(id => BackendAPI.getParticipants(id));
+            const logsPromises = assignedIds.map(id => BackendAPI.getScanLogs(id));
+            
+            const [evs, parts, logs] = await Promise.all([
+              Promise.all(evPromises),
+              Promise.all(partPromises),
+              Promise.all(logsPromises)
+            ]);
+            
+            setEvents(evs.flat().map(rowToEvent));
+            setParticipants(parts.flat().map(rowToParticipant));
+            setScanLogs(logs.flat().map(rowToScanLog));
+          }
+        }
+
       } catch (err) {
-        console.error('Failed to load initial data from Supabase:', err);
+        console.error('Failed to load data from backend:', err);
       } finally {
         setIsLoadingEvents(false);
       }
     };
-    load();
-  }, []);
+    loadData();
+  }, [user]);
 
   // ── Auth ──────────────────────────────────────────────────────────────
   const login = async (email: string, password: string, role: UserRole): Promise<boolean> => {
-    if (role === 'admin' && email === 'admin@tssia.com' && password === 'admin123') {
-      setUser({ id: 'admin-1', email, name: 'Admin User', role });
-      return true;
-    }
-
-    if (role === 'verifier') {
-      const { data } = await supabase
-        .from('verifier_accounts')
-        .select('*')
-        .eq('email', email)
-        .eq('password', password)
-        .single();
-
-      if (data) {
-        const account = rowToVerifier(data);
-        setUser({
-          id: `verifier-${account.id}`,
-          email: account.email,
-          name: account.name,
-          role: 'verifier',
-          assignedEventId: account.assignedEventIds[0] || account.assignedEventId,
-          assignedEventIds: account.assignedEventIds.length > 0 ? account.assignedEventIds : [account.assignedEventId],
-        });
+    try {
+      let result;
+      if (role === 'admin') {
+        result = await BackendAPI.adminLogin(email, password);
+      } else {
+        result = await BackendAPI.verifierLogin(email, password);
+      }
+      
+      if (result && result.user) {
+        setUser(result.user);
         return true;
       }
+      return false;
+    } catch (err) {
+      console.error('Login error:', err);
+      return false;
     }
-    return false;
   };
 
-  const logout = () => setUser(null);
+  const logout = () => {
+    BackendAPI.logout();
+    setUser(null);
+  };
 
   const selectVerifierEvent = (eventId: string) => {
     if (user) setUser({ ...user, assignedEventId: eventId });
@@ -365,272 +409,165 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   // ── Events CRUD ──────────────────────────────────────────────────────────
   const addEvent = async (eventData: Omit<Event, 'id' | 'participantCount'>) => {
-    const { data, error } = await supabase.from('events').insert({
-      title: eventData.title,
-      date: eventData.date,
-      start_time: eventData.startTime,
-      end_date: eventData.endDate,
-      end_time: eventData.endTime,
-      address: eventData.address,
-      description: eventData.description,
-      image_url: eventData.imageUrl,
-      event_for: eventData.eventFor ?? 'all',
-      custom_fields: eventData.customFields,
-      landing_page_config: eventData.landingPageConfig,
-      ticket_config: eventData.ticketConfig,
-      success_page_config: eventData.successPageConfig ?? {},
-      participant_count: 0,
-      is_deleted: false,
-    }).select().single();
-
-    if (!error && data) {
-      setEvents((prev) => [...prev, rowToEvent(data)]);
-    } else {
-      console.error('addEvent error:', error);
+    try {
+      const newEvent = await BackendAPI.addEvent(eventData);
+      setEvents((prev) => [...prev, rowToEvent(newEvent)]);
+    } catch (err) {
+      console.error('addEvent error:', err);
+      throw err;
     }
   };
 
   const updateEvent = async (id: string, eventData: Partial<Event>) => {
-    const patch: Record<string, any> = {};
-    if (eventData.title !== undefined) patch.title = eventData.title;
-    if (eventData.date !== undefined) patch.date = eventData.date;
-    if (eventData.startTime !== undefined) patch.start_time = eventData.startTime;
-    if (eventData.endDate !== undefined) patch.end_date = eventData.endDate;
-    if (eventData.endTime !== undefined) patch.end_time = eventData.endTime;
-    if (eventData.address !== undefined) patch.address = eventData.address;
-    if (eventData.description !== undefined) patch.description = eventData.description;
-    if (eventData.imageUrl !== undefined) patch.image_url = eventData.imageUrl;
-    if (eventData.eventFor !== undefined) patch.event_for = eventData.eventFor;
-    if (eventData.customFields !== undefined) patch.custom_fields = eventData.customFields;
-    if (eventData.landingPageConfig !== undefined) patch.landing_page_config = eventData.landingPageConfig;
-    if (eventData.ticketConfig !== undefined) patch.ticket_config = eventData.ticketConfig;
-    if (eventData.successPageConfig !== undefined) patch.success_page_config = eventData.successPageConfig;
-    if (eventData.participantCount !== undefined) patch.participant_count = eventData.participantCount;
-
-    const { data, error } = await supabase.from('events').update(patch).eq('id', id).select().single();
-    if (!error && data) {
-      setEvents((prev) => prev.map((e) => (e.id === id ? rowToEvent(data) : e)));
-    } else {
-      console.error('updateEvent error:', error);
+    try {
+      const updated = await BackendAPI.updateEvent(id, eventData);
+      setEvents((prev) => prev.map((e) => (e.id === id ? rowToEvent(updated) : e)));
+    } catch (err) {
+      console.error('updateEvent error:', err);
+      throw err;
     }
   };
 
   const deleteEvent = async (id: string) => {
-    // Try to soft delete using is_deleted column first
-    const { error: softError } = await supabase.from('events').update({ is_deleted: true }).eq('id', id);
-    
-    if (!softError) {
+    try {
+      await BackendAPI.deleteEvent(id);
       setEvents((prev) => prev.map((e) => (e.id === id ? { ...e, isDeleted: true } : e)));
-    } else {
-      console.warn('Soft delete column is_deleted might not exist, using title fallback:', softError);
-      
-      // Fallback: Prefix title with [DELETED] if is_deleted column doesn't exist
-      const event = events.find(e => e.id === id);
-      if (event) {
-        const { error: fallbackError } = await supabase.from('events').update({ 
-          title: `[DELETED] ${event.title}` 
-        }).eq('id', id);
-        
-        if (!fallbackError) {
-          setEvents((prev) => prev.map((e) => (e.id === id ? { ...e, title: `[DELETED] ${e.title}`, isDeleted: true } : e)));
-        } else {
-          console.error('deleteEvent fallback error:', fallbackError);
-        }
-      }
+    } catch (err) {
+      console.error('deleteEvent error:', err);
     }
   };
 
   // ── Participants CRUD ────────────────────────────────────────────────────
   const updateParticipantRole = async (participantId: string, role: UserRole) => {
-    const { error } = await supabase.from('participants').update({ role }).eq('id', participantId);
-    if (!error) setParticipants((prev) => prev.map((p) => p.id === participantId ? { ...p, role } : p));
+    try {
+      const updated = await BackendAPI.updateParticipant(participantId, { role });
+      setParticipants((prev) => prev.map((p) => p.id === participantId ? rowToParticipant(updated) : p));
+    } catch (err) {
+      console.error('updateParticipantRole error:', err);
+    }
   };
 
-  const updateParticipantStatus = async (participantId: string, status: Participant['status']) => {
-    const patch: Record<string, any> = { status };
-    if (status === 'verified') patch.verified_at = new Date().toISOString();
-    const { error } = await supabase.from('participants').update(patch).eq('id', participantId);
-    if (!error) setParticipants((prev) => prev.map((p) => p.id === participantId ? { ...p, status, verifiedAt: patch.verified_at } : p));
+  const updateParticipantStatus = async (participantId: string, status: Participant['status'], approvalStatus?: Participant['approvalStatus']) => {
+    try {
+      const patch: Partial<Participant> = { status };
+      if (status === 'verified') patch.verifiedAt = new Date().toISOString();
+      if (approvalStatus) patch.approvalStatus = approvalStatus;
+      
+      const updated = await BackendAPI.updateParticipant(participantId, patch);
+      setParticipants((prev) => prev.map((p) => p.id === participantId ? rowToParticipant(updated) : p));
+    } catch (err) {
+      console.error('updateParticipantStatus error:', err);
+    }
   };
 
   const updateParticipant = async (participantId: string, data: Partial<Participant>) => {
-    const patch: Record<string, any> = {};
-    if (data.name !== undefined) patch.name = data.name;
-    if (data.email !== undefined) patch.email = data.email;
-    if (data.phone !== undefined) patch.phone = data.phone;
-    if (data.designation !== undefined) patch.designation = data.designation;
-    if (data.organization !== undefined) patch.organization = data.organization;
-    if (data.gstNumber !== undefined) patch.gst_number = data.gstNumber;
-    if (data.tssiaMembershipNumber !== undefined) patch.tssia_membership_number = data.tssiaMembershipNumber;
-    if (data.approvalStatus !== undefined) patch.approval_status = data.approvalStatus;
-    if (data.status !== undefined) patch.status = data.status;
-    if (data.customData !== undefined) patch.custom_data = data.customData;
-
-    const { error } = await supabase.from('participants').update(patch).eq('id', participantId);
-    if (!error) setParticipants((prev) => prev.map((p) => p.id === participantId ? { ...p, ...data } : p));
+    try {
+      const updated = await BackendAPI.updateParticipant(participantId, data);
+      setParticipants((prev) => prev.map((p) => p.id === participantId ? rowToParticipant(updated) : p));
+    } catch (err) {
+      console.error('updateParticipant error:', err);
+    }
   };
 
   const getParticipantByQR = (qrCode: string) => participants.find((p) => p.qrCode === qrCode);
 
   const registerForEvent = async (data: Omit<Participant, 'id' | 'role' | 'status' | 'registeredAt' | 'qrCode' | 'approvalStatus' | 'eventName'>) => {
-    const event = events.find((e) => e.id === data.eventId);
-    if (!event) return;
+    try {
+      const event = events.find(e => e.id === data.eventId);
+      if (!event) throw new Error('Event not found');
 
-    // ── Duplicate checks (per-event, granular messages) ──────────────────
-    const sameEvent = participants.filter(p => p.eventId === data.eventId);
-
-    const emailDup = sameEvent.some(p => p.email.toLowerCase() === data.email.toLowerCase());
-    if (emailDup) {
-      throw new Error('your data has been already passed wait for the approval');
-    }
-
-    const phoneDup = data.phone && sameEvent.some(p => p.phone && p.phone === data.phone);
-    if (phoneDup) {
-      throw new Error('your data has been already passed wait for the approval');
-    }
-
-    const randomSuffix = Math.random().toString(16).substring(2, 10).toUpperCase();
-    const qrCode = `${event.ticketConfig.prefix || 'TSSIA'}-${Date.now()}-${randomSuffix}`;
-
-    const { data: row, error } = await supabase.from('participants').insert({
-      event_id: data.eventId,
-      event_name: event.title,
-      name: data.name,
-      email: data.email,
-      phone: data.phone,
-      role: 'participant',
-      status: 'registered',
-      approval_status: 'pending',
-      qr_code: qrCode,
-      designation: data.designation,
-      organization: data.organization,
-      gst_number: data.gstNumber,
-      tssia_membership_number: data.tssiaMembershipNumber,
-      custom_data: data.customData,
-    }).select().single();
-
-    if (!error && row) {
-      setParticipants((prev) => [rowToParticipant(row), ...prev]);
-      await supabase.from('events').update({ participant_count: event.participantCount + 1 }).eq('id', event.id);
-      setEvents((prev) => prev.map((e) => e.id === event.id ? { ...e, participantCount: e.participantCount + 1 } : e));
-    } else {
-      console.error('registerForEvent error:', error);
+      const result = await BackendAPI.registerForEvent({
+        ...data,
+        eventName: event.title
+      });
+      setParticipants((prev) => [rowToParticipant(result), ...prev]);
+      
+      // Update event participant count locally
+      setEvents(prev => prev.map(e => e.id === data.eventId ? { ...e, participantCount: e.participantCount + 1 } : e));
+    } catch (err) {
+      console.error('Registration error:', err);
+      throw err;
     }
   };
 
   const addParticipantByAdmin = async (data: Omit<Participant, 'id' | 'status' | 'registeredAt' | 'qrCode' | 'approvalStatus' | 'eventName'> & { role: UserRole }) => {
-    const event = events.find((e) => e.id === data.eventId);
-    if (!event) return;
+    try {
+      const event = events.find(e => e.id === data.eventId);
+      if (!event) throw new Error('Event not found');
 
-    const randomSuffix = Math.random().toString(16).substring(2, 10).toUpperCase();
-    const qrCode = `${event.ticketConfig.prefix || 'TSSIA'}-${Date.now()}-${randomSuffix}`;
-
-    const { data: row, error } = await supabase.from('participants').insert({
-      event_id: data.eventId,
-      event_name: event.title,
-      name: data.name,
-      email: data.email,
-      phone: data.phone,
-      role: data.role,
-      status: 'registered',
-      approval_status: 'approved',
-      qr_code: qrCode,
-      designation: data.designation,
-      organization: data.organization,
-      gst_number: data.gstNumber,
-      tssia_membership_number: data.tssiaMembershipNumber,
-      custom_data: data.customData,
-    }).select().single();
-
-    if (!error && row) {
-      setParticipants((prev) => [rowToParticipant(row), ...prev]);
-      await supabase.from('events').update({ participant_count: event.participantCount + 1 }).eq('id', event.id);
-      setEvents((prev) => prev.map((e) => e.id === event.id ? { ...e, participantCount: e.participantCount + 1 } : e));
-    } else {
-      console.error('addParticipantByAdmin error:', error);
+      const newParticipant = await BackendAPI.addParticipantByAdmin({
+        ...data,
+        eventName: event.title
+      });
+      setParticipants((prev) => [rowToParticipant(newParticipant), ...prev]);
+      
+      // Update event participant count locally
+      setEvents(prev => prev.map(e => e.id === data.eventId ? { ...e, participantCount: e.participantCount + 1 } : e));
+    } catch (err) {
+      console.error('addParticipantByAdmin error:', err);
+      throw err;
     }
   };
 
   const approveRegistration = async (participantId: string) => {
-    const { error } = await supabase.from('participants').update({ approval_status: 'approved' }).eq('id', participantId);
-    if (!error) setParticipants((prev) => prev.map((p) => p.id === participantId ? { ...p, approvalStatus: 'approved' } : p));
+    await updateParticipantStatus(participantId, 'registered', 'approved');
   };
 
   const denyRegistration = async (participantId: string) => {
-    const { error } = await supabase.from('participants').update({ approval_status: 'denied' }).eq('id', participantId);
-    if (!error) setParticipants((prev) => prev.map((p) => p.id === participantId ? { ...p, approvalStatus: 'denied' } : p));
+    await updateParticipantStatus(participantId, 'registered', 'denied');
   };
 
   const deleteParticipant = async (participantId: string) => {
     const participant = participants.find(p => p.id === participantId);
     if (!participant) return;
-    
-    const { error } = await supabase.from('participants').delete().eq('id', participantId);
-    if (!error) {
+
+    try {
+      await BackendAPI.deleteParticipant(participantId);
       setParticipants((prev) => prev.filter((p) => p.id !== participantId));
       // Decrement count
-      const event = events.find(e => e.id === participant.eventId);
-      if (event) {
-        await supabase.from('events').update({ participant_count: Math.max(0, event.participantCount - 1) }).eq('id', event.id);
-        setEvents((prev) => prev.map((e) => e.id === event.id ? { ...e, participantCount: Math.max(0, e.participantCount - 1) } : e));
-      }
-    } else {
-      console.error('deleteParticipant error:', error);
+      setEvents((prev) => prev.map((e) => e.id === participant.eventId ? { ...e, participantCount: Math.max(0, e.participantCount - 1) } : e));
+    } catch (err) {
+      console.error('deleteParticipant error:', err);
     }
   };
 
   // ── Verifiers CRUD ───────────────────────────────────────────────────────
   const addVerifierAccount = async (account: Omit<VerifierAccount, 'id'>) => {
-    const ids = account.assignedEventIds?.length > 0 ? account.assignedEventIds : [account.assignedEventId];
-    const { data, error } = await supabase.from('verifier_accounts').insert({
-      email: account.email,
-      password: account.password,
-      name: account.name,
-      assigned_event_id: account.assignedEventId || null,
-      assigned_event_ids: ids,
-      schedules: account.schedules,
-    }).select().single();
-
-    if (!error && data) {
-      setVerifierAccounts((prev) => [...prev, rowToVerifier(data)]);
-    } else {
-      console.error('addVerifierAccount error:', error);
+    try {
+      const newVerifier = await BackendAPI.addVerifierAccount(account);
+      setVerifierAccounts((prev) => [...prev, rowToVerifier(newVerifier)]);
+    } catch (err) {
+      console.error('addVerifierAccount error:', err);
+      throw err;
     }
   };
 
   const updateVerifierAccount = async (id: string, account: Omit<VerifierAccount, 'id'>) => {
-    const ids = account.assignedEventIds?.length > 0 ? account.assignedEventIds : [account.assignedEventId];
-    const { error } = await supabase.from('verifier_accounts').update({
-      email: account.email,
-      password: account.password,
-      name: account.name,
-      assigned_event_id: account.assignedEventId || null,
-      assigned_event_ids: ids,
-      schedules: account.schedules,
-    }).eq('id', id);
-
-    if (!error) setVerifierAccounts((prev) => prev.map((va) => va.id === id ? { ...account, assignedEventIds: ids, id } : va));
+    try {
+      const updated = await BackendAPI.updateVerifierAccount(id, account);
+      setVerifierAccounts((prev) => prev.map((va) => va.id === id ? rowToVerifier(updated) : va));
+    } catch (err) {
+      console.error('updateVerifierAccount error:', err);
+      throw err;
+    }
   };
 
   const removeVerifierAccount = async (id: string) => {
-    const { error } = await supabase.from('verifier_accounts').delete().eq('id', id);
-    if (!error) setVerifierAccounts((prev) => prev.filter((va) => va.id !== id));
+    try {
+      await BackendAPI.removeVerifierAccount(id);
+      setVerifierAccounts((prev) => prev.filter((va) => va.id !== id));
+    } catch (err) {
+      console.error('removeVerifierAccount error:', err);
+    }
   };
 
   // ── Scan Logs ────────────────────────────────────────────────────────────
   const addScanLog = async (log: Omit<ScanLog, 'id' | 'timestamp'>) => {
-    const { data, error } = await supabase.from('scan_logs').insert({
-      event_id: log.eventId,
-      verifier_id: log.verifierId,
-      verifier_email: log.verifierEmail,
-      participant_id: log.participantId,
-      participant_name: log.participantName,
-    }).select().single();
-
-    if (!error && data) {
-      setScanLogs((prev) => [rowToScanLog(data), ...prev]);
-    } else {
-      console.error('addScanLog error:', error);
+    try {
+      const result = await BackendAPI.addScanLog(log);
+      setScanLogs((prev) => [rowToScanLog(result), ...prev]);
+    } catch (err) {
+      console.error('addScanLog error:', err);
     }
   };
 
@@ -639,21 +576,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   // ── Ticket Templates ─────────────────────────────────────────────────────
   const saveTicketTemplate = async (template: Omit<TicketTemplate, 'id' | 'createdAt'>) => {
-    const { data, error } = await supabase.from('ticket_templates').insert({
-      name: template.name,
-      design: template.design,
-    }).select().single();
-
-    if (!error && data) {
-      setTicketTemplates((prev) => [...prev, { id: data.id, name: data.name, design: data.design, createdAt: data.created_at }]);
-    } else {
-      console.error('saveTicketTemplate error:', error);
+    try {
+      const result = await BackendAPI.saveTicketTemplate(template);
+      setTicketTemplates((prev) => [...prev, { id: result.id, name: result.name, design: result.design, createdAt: result.createdAt }]);
+    } catch (err) {
+      console.error('saveTicketTemplate error:', err);
     }
   };
 
   const deleteTicketTemplate = async (id: string) => {
-    const { error } = await supabase.from('ticket_templates').delete().eq('id', id);
-    if (!error) setTicketTemplates((prev) => prev.filter((t) => t.id !== id));
+    try {
+      await BackendAPI.deleteTicketTemplate(id);
+      setTicketTemplates((prev) => prev.filter((t) => t.id !== id));
+    } catch (err) {
+      console.error('deleteTicketTemplate error:', err);
+    }
   };
 
   // ────────────────────────────────────────────────────────────────────────
