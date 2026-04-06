@@ -62,7 +62,7 @@ function AppContent() {
     
     if (currentHash.startsWith('#/event/')) {
       const id = currentHash.split('#/event/')[1];
-      return <EventLandingPage eventId={id} onBack={() => navigate('#/')} onRegister={() => navigate(`#/register/${id}`)} />;
+      return <EventLandingPage eventId={id} onRegister={() => navigate(`#/register/${id}`)} />;
     }
     if (currentHash.startsWith('#/register/')) {
       const id = currentHash.split('#/register/')[1];
@@ -70,7 +70,7 @@ function AppContent() {
     }
     if (currentHash.startsWith('#/success/')) {
       const id = currentHash.split('#/success/')[1];
-      return <RegistrationSuccessPage onHome={() => navigate('#/')} eventId={id} />;
+      return <RegistrationSuccessPage onHome={() => navigate(`#/event/${id}`)} eventId={id} />;
     }
 
     return (

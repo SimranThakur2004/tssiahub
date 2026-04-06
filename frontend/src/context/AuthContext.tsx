@@ -271,8 +271,8 @@ interface AuthContextType {
   updateParticipantStatus: (participantId: string, status: Participant['status'], approvalStatus?: Participant['approvalStatus']) => Promise<void>;
   updateParticipant: (participantId: string, data: Partial<Participant>) => Promise<void>;
   getParticipantByQR: (qrCode: string) => Participant | undefined;
-  registerForEvent: (data: Omit<Participant, 'id' | 'role' | 'status' | 'registeredAt' | 'qrCode' | 'approvalStatus' | 'eventName'>) => Promise<void>;
-  addParticipantByAdmin: (data: Omit<Participant, 'id' | 'status' | 'registeredAt' | 'qrCode' | 'approvalStatus' | 'eventName'> & { role: UserRole }) => Promise<void>;
+  registerForEvent: (eventId: string, formData: any) => Promise<void>;
+  addParticipantByAdmin: (eventId: string, formData: any) => Promise<void>;
   approveRegistration: (participantId: string) => Promise<void>;
   denyRegistration: (participantId: string) => Promise<void>;
   deleteParticipant: (participantId: string) => Promise<void>;
@@ -283,6 +283,14 @@ interface AuthContextType {
   getScanLogsForEvent: (eventId: string, verifierId?: string) => ScanLog[];
   saveTicketTemplate: (template: Omit<TicketTemplate, 'id' | 'createdAt'>) => Promise<void>;
   deleteTicketTemplate: (id: string) => Promise<void>;
+  fetchParticipants: (eventId?: string, search?: string, status?: string, approvalStatus?: string) => Promise<void>;
+  getDashboardStats: () => Promise<any>;
+  stats: {
+    totalEvents: number;
+    totalParticipants: number;
+    totalRegistrations: number;
+    totalVerifiers: number;
+  };
   isLoadingEvents: boolean;
 }
 
@@ -297,6 +305,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [scanLogs, setScanLogs] = useState<ScanLog[]>([]);
   const [ticketTemplates, setTicketTemplates] = useState<TicketTemplate[]>([]);
   const [isLoadingEvents, setIsLoadingEvents] = useState(true);
+  const [stats, setStats] = useState({
+    totalEvents: 0,
+    totalParticipants: 0,
+    totalRegistrations: 0,
+    totalVerifiers: 0
+  });
 
   // Load user from token on startup
   useEffect(() => {
@@ -328,17 +342,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setIsLoadingEvents(true);
       try {
         if (user.role === 'admin') {
-          const [evData, partData, verData, tmplData] = await Promise.all([
+          const [evData, partData, verData, tmplData, statsData] = await Promise.all([
             BackendAPI.getEvents(),
             BackendAPI.getParticipants(),
             BackendAPI.getVerifierAccounts(),
             BackendAPI.getTicketTemplates(),
+            BackendAPI.getDashboardStats(),
           ]);
 
           setEvents(evData.map(rowToEvent));
           setParticipants(partData.map(rowToParticipant));
           setVerifierAccounts(verData.map(rowToVerifier));
           setTicketTemplates(tmplData.map((r: any): TicketTemplate => ({ id: r.id, name: r.name, design: r.design, createdAt: r.createdAt ?? r.created_at })));
+          setStats(statsData);
           
           try {
             const logsData = await BackendAPI.getScanLogs();
@@ -471,38 +487,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const getParticipantByQR = (qrCode: string) => participants.find((p) => p.qrCode === qrCode);
 
-  const registerForEvent = async (data: Omit<Participant, 'id' | 'role' | 'status' | 'registeredAt' | 'qrCode' | 'approvalStatus' | 'eventName'>) => {
+  const registerForEvent = async (eventId: string, formData: any) => {
     try {
-      const event = events.find(e => e.id === data.eventId);
-      if (!event) throw new Error('Event not found');
-
-      const result = await BackendAPI.registerForEvent({
-        ...data,
-        eventName: event.title
-      });
+      const result = await BackendAPI.registerForEvent(eventId, formData);
       setParticipants((prev) => [rowToParticipant(result), ...prev]);
-      
-      // Update event participant count locally
-      setEvents(prev => prev.map(e => e.id === data.eventId ? { ...e, participantCount: e.participantCount + 1 } : e));
+      // Locall update stats or refresh them
+      getDashboardStats();
     } catch (err) {
       console.error('Registration error:', err);
       throw err;
     }
   };
 
-  const addParticipantByAdmin = async (data: Omit<Participant, 'id' | 'status' | 'registeredAt' | 'qrCode' | 'approvalStatus' | 'eventName'> & { role: UserRole }) => {
+  const addParticipantByAdmin = async (eventId: string, formData: any) => {
     try {
-      const event = events.find(e => e.id === data.eventId);
-      if (!event) throw new Error('Event not found');
-
-      const newParticipant = await BackendAPI.addParticipantByAdmin({
-        ...data,
-        eventName: event.title
-      });
+      const newParticipant = await BackendAPI.addParticipantByAdmin(eventId, formData);
       setParticipants((prev) => [rowToParticipant(newParticipant), ...prev]);
-      
-      // Update event participant count locally
-      setEvents(prev => prev.map(e => e.id === data.eventId ? { ...e, participantCount: e.participantCount + 1 } : e));
+      getDashboardStats();
     } catch (err) {
       console.error('addParticipantByAdmin error:', err);
       throw err;
@@ -593,6 +594,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const fetchParticipants = async (eventId?: string, search?: string, status?: string, approvalStatus?: string) => {
+    try {
+      const data = await BackendAPI.getParticipants(eventId, search, status, approvalStatus);
+      setParticipants(data.map(rowToParticipant));
+    } catch (err) {
+      console.error('fetchParticipants error:', err);
+    }
+  };
+
+  const getDashboardStats = async () => {
+    try {
+      const data = await BackendAPI.getDashboardStats();
+      setStats(data);
+      return data;
+    } catch (err) {
+      console.error('getDashboardStats error:', err);
+      return stats;
+    }
+  };
+
   // ────────────────────────────────────────────────────────────────────────
   return (
     <AuthContext.Provider
@@ -626,6 +647,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         getScanLogsForEvent,
         saveTicketTemplate,
         deleteTicketTemplate,
+        fetchParticipants,
+        getDashboardStats,
+        stats,
         isLoadingEvents,
       }}>
       {children}

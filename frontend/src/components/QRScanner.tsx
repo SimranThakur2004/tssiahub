@@ -118,6 +118,7 @@ export function QRScanner({ onScan, onClose, inline = false }: QRScannerProps) {
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     if (!ctx) return;
 
+
     const scan = () => {
       if (video.readyState === video.HAVE_ENOUGH_DATA) {
         canvas.width = video.videoWidth;
@@ -145,25 +146,25 @@ export function QRScanner({ onScan, onClose, inline = false }: QRScannerProps) {
   };
 
   return (
-    <div className={inline ? "w-full h-full flex flex-col items-center justify-center bg-slate-50/50 p-4 relative overflow-hidden" : "fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm"}>
+    <div className={inline ? "w-full h-full flex flex-col bg-slate-900 relative overflow-hidden" : "fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm"}>
       <motion.div 
-        initial={{ opacity: 0, scale: 0.95, y: 20 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        className={`relative bg-white border border-slate-200 overflow-hidden w-full flex flex-col shadow-2xl ${inline ? 'max-w-xl rounded-[2.5rem]' : 'max-w-md rounded-[2.5rem] max-h-[90vh]'}`}
+        initial={inline ? { opacity: 0 } : { opacity: 0, scale: 0.95, y: 20 }}
+        animate={inline ? { opacity: 1 } : { opacity: 1, scale: 1, y: 0 }}
+        className={`relative overflow-hidden w-full flex flex-col flex-1 h-full ${inline ? 'rounded-none border-none shadow-none' : 'bg-white border border-slate-200 max-w-md rounded-[2.5rem] max-h-[90vh] shadow-2xl'}`}
       >
 
-        {/* Header */}
-        <div className="flex items-center justify-between p-6 border-b border-slate-100 shrink-0">
-          <div className="flex items-center gap-4">
-            <div className="w-12 h-12 bg-indigo-50 rounded-2xl flex items-center justify-center shadow-inner">
-              <CameraIcon className="w-6 h-6 text-indigo-600" />
+        {/* Header - Subtler for inline, bold for modal */}
+        {!inline ? (
+          <div className="flex items-center justify-between p-6 border-b border-slate-100 shrink-0 bg-white">
+            <div className="flex items-center gap-4">
+              <div className="w-12 h-12 bg-blue-50 rounded-2xl flex items-center justify-center shadow-inner">
+                <CameraIcon className="w-6 h-6 text-blue-600" />
+              </div>
+              <div>
+                <h3 className="font-bold text-gray-900 tracking-tight">QR Scanner</h3>
+                <p className="text-xs font-semibold text-gray-500 mt-0.5">Position QR code within frame</p>
+              </div>
             </div>
-            <div>
-              <h3 className="font-black text-slate-900 uppercase tracking-tight">QR Terminal</h3>
-              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-[0.2em] mt-0.5">Alignment Protocol Active</p>
-            </div>
-          </div>
-          {!inline && (
             <button
               onClick={() => {
                 stopCamera();
@@ -173,11 +174,19 @@ export function QRScanner({ onScan, onClose, inline = false }: QRScannerProps) {
             >
               <XIcon className="w-5 h-5" />
             </button>
-          )}
-        </div>
+          </div>
+        ) : (
+          <div className="absolute top-0 left-0 right-0 z-50 p-6 flex justify-between items-start pointer-events-none">
+             <div className="bg-slate-900/50 backdrop-blur-md border border-white/10 px-4 py-2 rounded-2xl pointer-events-none">
+               <h3 className="font-black text-white uppercase tracking-widest text-xs flex items-center gap-2">
+                 <CameraIcon className="w-4 h-4 text-indigo-400" /> Scanner Active
+               </h3>
+             </div>
+          </div>
+        )}
 
         {/* Scanner Area */}
-        <div className="relative aspect-square md:aspect-video flex-1 min-h-[300px] bg-slate-900 shrink-0 overflow-hidden group">
+        <div className={`relative flex-1 bg-slate-900 shrink-0 overflow-hidden group ${inline ? 'w-full h-full min-h-[300px]' : 'aspect-square md:aspect-video min-h-[300px]'}`}>
           
           {/* Always render video to maintain ref */}
           <video
@@ -193,27 +202,27 @@ export function QRScanner({ onScan, onClose, inline = false }: QRScannerProps) {
           {hasPermission === null && (
             <div className="absolute inset-0 flex items-center justify-center bg-slate-900">
               <div className="text-center">
-                <div className="w-12 h-12 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-                <p className="text-indigo-200 text-[10px] font-black uppercase tracking-widest">Initialising Uplink…</p>
+                <div className="w-12 h-12 border-4 border-blue-500 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+                <p className="text-blue-200 text-xs font-bold tracking-widest uppercase">Starting Camera...</p>
               </div>
             </div>
           )}
 
           {/* Camera denied / error */}
           {hasPermission === false && (
-            <div className="absolute inset-0 flex items-center justify-center p-8 bg-slate-900">
+            <div className="absolute inset-0 flex items-center justify-center p-8 bg-slate-900 z-50">
               <div className="text-center max-w-xs">
-                <div className="w-16 h-16 bg-red-500/10 border border-red-500/20 rounded-[2rem] flex items-center justify-center mx-auto mb-6 shadow-2xl">
-                  <AlertTriangleIcon className="w-8 h-8 text-red-400" />
+                <div className="w-16 h-16 bg-red-50 border border-red-100 rounded-2xl flex items-center justify-center mx-auto mb-6 shadow-md">
+                  <AlertTriangleIcon className="w-8 h-8 text-red-500" />
                 </div>
-                <p className="text-red-400 mb-2 font-black uppercase tracking-tighter text-lg">System Lockout</p>
-                <p className="text-slate-400 text-[10px] font-bold uppercase tracking-widest mb-6 leading-loose">{error}</p>
+                <p className="text-white mb-2 font-bold text-lg">Camera Error</p>
+                <p className="text-gray-400 text-xs font-medium mb-6 leading-relaxed">{error}</p>
 
                 <button
                   onClick={startCamera}
-                  className="w-full py-4 bg-white text-slate-900 rounded-2xl hover:bg-slate-100 transition-all font-black uppercase tracking-[0.2em] text-[10px] shadow-xl"
+                  className="w-full py-4 bg-white text-gray-900 rounded-xl hover:bg-gray-100 transition-all font-bold text-sm shadow-md"
                 >
-                  Retry Protocol
+                  Retry Camera
                 </button>
               </div>
             </div>
@@ -238,7 +247,7 @@ export function QRScanner({ onScan, onClose, inline = false }: QRScannerProps) {
               </div>
 
               {/* Vignette */}
-              <div className="absolute inset-0 bg-gradient-to-t from-slate-900/60 via-transparent to-slate-900/60 pointer-events-none" />
+              <div className="absolute inset-0 bg-gradient-to-t from-slate-900/90 via-transparent to-slate-900/90 pointer-events-none" />
             </>
           )}
 
@@ -249,7 +258,7 @@ export function QRScanner({ onScan, onClose, inline = false }: QRScannerProps) {
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
-                className="absolute inset-0 flex items-center justify-center bg-emerald-500/90 backdrop-blur-md"
+                className="absolute inset-0 flex items-center justify-center bg-emerald-500/90 backdrop-blur-md z-40"
               >
                 <div className="text-center p-8">
                   <motion.div
@@ -260,9 +269,9 @@ export function QRScanner({ onScan, onClose, inline = false }: QRScannerProps) {
                   >
                     <CheckCircleIcon className="w-12 h-12 text-emerald-500" />
                   </motion.div>
-                  <p className="text-white font-black text-2xl uppercase tracking-tighter mb-2">Code Captured</p>
-                  <div className="inline-flex items-center gap-2 px-4 py-1.5 bg-white/20 rounded-full border border-white/30">
-                    <span className="text-[10px] font-black text-white uppercase tracking-widest truncate max-w-[200px]">Node ID: {scannedCode}</span>
+                  <p className="text-white font-bold text-2xl mb-2 tracking-tight">Code Captured</p>
+                  <div className="inline-flex items-center gap-2 px-4 py-2 bg-white/20 rounded-full border border-white/30 backdrop-blur-sm">
+                    <span className="text-xs font-semibold text-white tracking-wide truncate max-w-[200px]">Data: {scannedCode}</span>
                   </div>
                 </div>
               </motion.div>
@@ -271,25 +280,23 @@ export function QRScanner({ onScan, onClose, inline = false }: QRScannerProps) {
         </div>
 
         {/* Footer Actions */}
-        <div className="p-6 md:p-8 bg-white flex gap-4 shrink-0">
+        <div className={`p-6 flex gap-4 shrink-0 relative z-50 ${inline ? 'bg-slate-900 border-t border-slate-800' : 'bg-white md:p-8'}`}>
           <button
             onClick={() => {
               stopCamera();
               onClose();
             }}
-            className="flex-1 py-5 rounded-2xl bg-slate-50 border border-slate-200 text-slate-400 font-black text-xs uppercase tracking-[0.2em] hover:bg-slate-100 transition-all active:scale-95 flex items-center justify-center gap-2"
+            className={`flex-1 py-4 sm:py-5 rounded-xl font-bold text-sm transition-all active:scale-95 flex items-center justify-center gap-2 ${inline ? 'bg-gray-800 text-gray-300 hover:bg-gray-700 hover:text-white' : 'bg-gray-50 border border-gray-200 text-gray-600 hover:bg-gray-100'}`}
           >
             <XIcon className="w-4 h-4" /> Cancel
           </button>
           <button
             onClick={startCamera}
             disabled={!scannedCode && hasPermission === true}
-            className="flex-[2] py-5 rounded-2xl bg-indigo-600 text-white font-black text-xs uppercase tracking-[0.2em] hover:bg-indigo-700 hover:shadow-xl hover:shadow-indigo-600/20 transition-all active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed group shadow-lg shadow-indigo-600/10"
+            className={`flex-[2] py-4 sm:py-5 rounded-xl text-white font-bold text-sm transition-all active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed group shadow-md flex items-center justify-center gap-3 ${inline ? 'bg-blue-600 hover:bg-blue-500 shadow-blue-500/20' : 'bg-blue-600 hover:bg-blue-700 shadow-blue-600/10'}`}
           >
-            <div className="flex items-center justify-center gap-3">
-              <ActivityIcon className="w-4 h-4 group-hover:rotate-180 transition-transform duration-500" />
-              <span>Rescan Node</span>
-            </div>
+            <ActivityIcon className="w-4 h-4 group-hover:rotate-180 transition-transform duration-500" />
+            <span className="truncate">Rescan QR</span>
           </button>
         </div>
       </motion.div>

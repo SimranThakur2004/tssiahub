@@ -1,48 +1,24 @@
 import express from 'express';
 import { v4 as uuidv4 } from 'uuid';
-import db from '../database/db.js';
+import bcrypt from 'bcryptjs';
+import db, { runAsync, getAsync, allAsync, pool, transformRow } from '../database/db.js';
 import { authMiddleware, adminMiddleware } from '../middleware/auth.js';
 
 const router = express.Router();
 
-// Helper functions
-const runAsync = (sql, params = []) => {
-  return new Promise((resolve, reject) => {
-    db.run(sql, params, function(err) {
-      if (err) reject(err);
-      else resolve(this);
-    });
-  });
-};
-
-const getAsync = (sql, params = []) => {
-  return new Promise((resolve, reject) => {
-    db.get(sql, params, (err, row) => {
-      if (err) reject(err);
-      else resolve(row);
-    });
-  });
-};
-
-const allAsync = (sql, params = []) => {
-  return new Promise((resolve, reject) => {
-    db.all(sql, params, (err, rows) => {
-      if (err) reject(err);
-      else resolve(rows || []);
-    });
-  });
-};
-
 // Get all verifier accounts (Admin only)
 router.get('/', authMiddleware, adminMiddleware, async (req, res) => {
   try {
-    const verifiers = await allAsync('SELECT * FROM verifierAccounts ORDER BY name ASC');
+    const verifiers = await allAsync("SELECT * FROM users WHERE role_id = 2 ORDER BY name ASC");
     
-    const processed = verifiers.map(v => ({
-      ...v,
-      assignedEventIds: v.assignedEventIds ? JSON.parse(v.assignedEventIds) : [],
-      schedules: v.schedules ? JSON.parse(v.schedules) : []
-    }));
+    const processed = verifiers.map(v => {
+      const transformed = transformRow(v);
+      return {
+        ...transformed,
+        assignedEventIds: transformed.assignedEventIds ? (typeof transformed.assignedEventIds === 'string' ? JSON.parse(transformed.assignedEventIds) : transformed.assignedEventIds) : [],
+        schedules: transformed.schedules ? (typeof transformed.schedules === 'string' ? JSON.parse(transformed.schedules) : transformed.schedules) : []
+      };
+    });
 
     res.json(processed);
   } catch (error) {
@@ -62,22 +38,25 @@ router.post('/', authMiddleware, adminMiddleware, async (req, res) => {
 
     const verifierId = uuidv4();
 
-    await runAsync(
-      `INSERT INTO verifierAccounts (id, name, email, password, assignedEventId, assignedEventIds, schedules)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    const salt = await bcrypt.genSalt(10);
+    const hashedPassword = await bcrypt.hash(password, salt);
+
+    await pool.query(
+      `INSERT INTO users (id, name, email, password, role_id, assignedeventid, assignedeventids, schedules, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
       [
-        verifierId, name, email, password, assignedEventId || null,
+        verifierId, name, email, hashedPassword, 2, assignedEventId || null,
         assignedEventIds ? JSON.stringify(assignedEventIds) : '[]',
         schedules ? JSON.stringify(schedules) : '[]'
       ]
     );
 
-    const verifier = await getAsync('SELECT * FROM verifierAccounts WHERE id = ?', [verifierId]);
+    const verifier = transformRow(await getAsync('SELECT * FROM users WHERE id = $1', [verifierId]));
 
     res.status(201).json({
       ...verifier,
-      assignedEventIds: JSON.parse(verifier.assignedEventIds),
-      schedules: JSON.parse(verifier.schedules)
+      assignedEventIds: typeof verifier.assignedEventIds === 'string' ? JSON.parse(verifier.assignedEventIds) : verifier.assignedEventIds,
+      schedules: typeof verifier.schedules === 'string' ? JSON.parse(verifier.schedules) : verifier.schedules
     });
   } catch (error) {
     console.error('Error creating verifier:', error);
@@ -90,27 +69,35 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
   try {
     const { name, email, password, assignedEventId, assignedEventIds, schedules } = req.body;
 
-    await runAsync(
-      `UPDATE verifierAccounts SET name = ?, email = ?, password = ?, assignedEventId = ?, assignedEventIds = ?, schedules = ?
-       WHERE id = ?`,
+    let hashedPassword = password;
+    if (password) {
+       const salt = await bcrypt.genSalt(10);
+       hashedPassword = await bcrypt.hash(password, salt);
+    }
+
+    await pool.query(
+      `UPDATE users SET name = $1, email = $2, password = $3, assignedeventid = $4, assignedeventids = $5, schedules = $6, updated_at = CURRENT_TIMESTAMP
+       WHERE id = $7 AND role_id = 2`,
       [
-        name, email, password, assignedEventId || null,
+        name, email, hashedPassword, assignedEventId || null,
         assignedEventIds ? JSON.stringify(assignedEventIds) : '[]',
         schedules ? JSON.stringify(schedules) : '[]',
         req.params.id
       ]
     );
 
-    const verifier = await getAsync('SELECT * FROM verifierAccounts WHERE id = ?', [req.params.id]);
+    const rawVerifier = await getAsync('SELECT * FROM users WHERE id = $1', [req.params.id]);
 
-    if (!verifier) {
+    if (!rawVerifier) {
       return res.status(404).json({ error: 'Verifier not found' });
     }
 
+    const verifier = transformRow(rawVerifier);
+
     res.json({
       ...verifier,
-      assignedEventIds: JSON.parse(verifier.assignedEventIds),
-      schedules: JSON.parse(verifier.schedules)
+      assignedEventIds: typeof verifier.assignedEventIds === 'string' ? JSON.parse(verifier.assignedEventIds) : verifier.assignedEventIds,
+      schedules: typeof verifier.schedules === 'string' ? JSON.parse(verifier.schedules) : verifier.schedules
     });
   } catch (error) {
     console.error('Error updating verifier:', error);
@@ -121,7 +108,7 @@ router.put('/:id', authMiddleware, adminMiddleware, async (req, res) => {
 // Delete verifier account (Admin only)
 router.delete('/:id', authMiddleware, adminMiddleware, async (req, res) => {
   try {
-    await runAsync('DELETE FROM verifierAccounts WHERE id = ?', [req.params.id]);
+    await pool.query("DELETE FROM users WHERE id = $1 AND role_id = 2", [req.params.id]);
     res.json({ message: 'Verifier account deleted successfully' });
   } catch (error) {
     console.error('Error deleting verifier:', error);

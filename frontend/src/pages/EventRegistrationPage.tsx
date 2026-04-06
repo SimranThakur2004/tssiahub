@@ -82,9 +82,7 @@ export function EventRegistrationPage({
       }
     });
 
-    if (!formData.registrationType) {
-      newErrors.registrationType = 'Please select registration type';
-    }
+
     setErrors(newErrors);
     
     // Scroll to first error if exists
@@ -103,28 +101,8 @@ export function EventRegistrationPage({
     if (validate()) {
       setIsSubmitting(true);
       setSubmitError(null);
-      const standardFields = ['name', 'email', 'phone', 'designation', 'organization', 'gstNumber', 'tssiaMembershipNumber'];
-      const standardData: any = {};
-      const customData: any = {};
-      Object.entries(formData).forEach(([key, value]) => {
-        if (standardFields.includes(key)) {
-          standardData[key] = value;
-        } else {
-          customData[key] = value;
-        }
-      });
       try {
-        await registerForEvent({
-          eventId: event.id,
-          name: standardData.name || 'Anonymous Registrant',
-          email: standardData.email || 'no-email@example.com',
-          phone: standardData.phone || '',
-          designation: standardData.designation,
-          organization: standardData.organization,
-          gstNumber: standardData.gstNumber,
-          tssiaMembershipNumber: standardData.tssiaMembershipNumber,
-          customData: Object.keys(customData).length > 0 ? customData : undefined
-        });
+        await registerForEvent(event.id, formData);
         onSuccess();
       } catch (err: any) {
         setSubmitError(err.message === "your data has been already passed wait for the approval" ? err.message : "Registration failed. Please try again.");
@@ -146,12 +124,12 @@ export function EventRegistrationPage({
             <img 
               src={event.imageUrl} 
               alt={event.title} 
-              className="w-full h-full object-cover opacity-50 mix-blend-overlay"
+              className="w-full h-full object-cover opacity-100"
             />
           ) : (
             <div className="w-full h-full bg-slate-900" />
           )}
-          <div className="absolute inset-0 bg-gradient-to-br from-violet-900/90 via-fuchsia-900/80 to-orange-600/60" />
+          <div className="absolute inset-0 bg-gradient-to-br from-black/40 via-black/20 to-black/60" />
         </div>
         
         {/* Content */}
@@ -159,13 +137,13 @@ export function EventRegistrationPage({
           <button 
             type="button" 
             onClick={onCancel} 
-            className="self-start w-10 h-10 bg-white/10 hover:bg-white/20 backdrop-blur-md rounded-full flex items-center justify-center text-white transition-all shadow-md active:scale-95 mb-8 md:mb-16"
+            className="self-start w-10 h-10 bg-white/20 hover:bg-white/30 rounded-full flex items-center justify-center text-white transition-all shadow-md active:scale-95 mb-8 md:mb-16"
           >
             <ArrowLeftIcon className="w-5 h-5" />
           </button>
           
           <div className="mt-auto md:mt-0 flex-1 flex flex-col justify-center">
-            <div className="inline-flex items-center gap-2.5 px-3 py-1.5 bg-white/10 hover:bg-white/20 transition-colors border border-white/20 text-white text-[10px] md:text-xs font-bold uppercase tracking-widest mb-6 rounded-full backdrop-blur-md w-max shadow-sm group">
+            <div className="inline-flex items-center gap-2.5 px-3 py-1.5 bg-white/20 hover:bg-white/30 transition-colors border border-white/30 text-white text-[10px] md:text-xs font-bold uppercase tracking-widest mb-6 rounded-full w-max shadow-sm group">
               <div className="w-5 h-5 logo-animate">
                 <img src="/pp-removebg-preview.png" alt="Logo" className="w-full h-full object-contain" />
               </div>
@@ -181,7 +159,7 @@ export function EventRegistrationPage({
             </p>
             
             <div className="space-y-4">
-               <div className="flex items-center gap-4 py-4 px-6 bg-white/10 backdrop-blur-md rounded-2xl border border-white/10 shadow-lg">
+               <div className="flex items-center gap-4 py-4 px-6 bg-white/20 rounded-2xl border border-white/10 shadow-lg">
                   <div className="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center shrink-0">
                     <CalendarIcon className="w-5 h-5 text-white" />
                   </div>
@@ -194,7 +172,7 @@ export function EventRegistrationPage({
                   </div>
                </div>
                
-               <div className="flex items-center gap-4 py-4 px-6 bg-white/10 backdrop-blur-md rounded-2xl border border-white/10 shadow-lg">
+               <div className="flex items-center gap-4 py-4 px-6 bg-white/20 rounded-2xl border border-white/10 shadow-lg">
                   <div className="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center shrink-0">
                     <MapPinIcon className="w-5 h-5 text-white" />
                   </div>
@@ -240,36 +218,7 @@ export function EventRegistrationPage({
                   </div>
                 ))}
 
-                {/* Registration Type (Free/Paid) */}
-                <div id="field-registrationType" className="md:col-span-2">
-                  <label className="block text-xs font-bold text-gray-700 mb-2 ml-1">
-                    Registration Type
-                    <span className="text-fuchsia-600 font-bold ml-1">*</span>
-                  </label>
-                  <div className="relative">
-                    <select
-                      value={formData.registrationType || ''}
-                      onChange={(e) => handleChange('registrationType', e.target.value)}
-                      className={`w-full bg-gray-50 border ${errors.registrationType ? 'border-red-400' : 'border-gray-200'} rounded-xl px-5 py-3.5 appearance-none cursor-pointer pr-10 text-sm md:text-base font-medium focus:bg-white focus:border-violet-500 focus:ring-4 focus:ring-violet-500/10 outline-none transition-all`}
-                    >
-                      <option value="" disabled>Select Registration Type</option>
-                      <option value="free">Free</option>
-                      <option value="paid">Paid</option>
-                    </select>
-                    <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400">
-                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
-                    </div>
-                  </div>
-                  {errors.registrationType && (
-                    <motion.p 
-                      initial={{ opacity: 0, y: -5 }} animate={{ opacity: 1, y: 0 }}
-                      className="mt-2 ml-1 text-xs font-bold text-red-500 flex items-center gap-1.5"
-                    >
-                      <AlertCircleIcon className="w-3.5 h-3.5" />
-                      {errors.registrationType}
-                    </motion.p>
-                  )}
-                </div>
+
               </div>
 
               <div className="pt-8 mt-8 border-t border-gray-100">

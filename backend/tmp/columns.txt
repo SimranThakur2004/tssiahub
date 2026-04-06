@@ -1,0 +1,14 @@
+id: character
+event_id: character
+name: character varying
+email: character varying
+phone: character varying
+tssia_membership_id: character varying
+organisation: character varying
+designation: character varying
+registration_status_id: integer
+attendance_status_id: integer
+qr_pass_code: character varying
+registered_at: timestamp without time zone
+verified_at: timestamp without time zone
+verified_by: character

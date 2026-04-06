@@ -46,15 +46,31 @@ export function Navbar({ onAdminClick, onVerifierClick }: NavbarProps) {
     onVerifierClick?.();
   };
 
+  const scrollToSection = (e: React.MouseEvent<HTMLAnchorElement>, href: string) => {
+    e.preventDefault();
+    const targetId = href.replace('#', '');
+    const element = document.getElementById(targetId);
+    if (element) {
+      // Get the navbar height to offset the scroll
+      const navHeight = 64; // h-16 = 4rem = 64px
+      const elementPosition = element.getBoundingClientRect().top + window.scrollY;
+      window.scrollTo({
+        top: elementPosition - navHeight,
+        behavior: 'smooth'
+      });
+    }
+    setIsOpen(false);
+  };
+
   return (
     <nav className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${
-      scrolled ? 'bg-white/95 backdrop-blur-md border-b border-gray-200 shadow-sm' : 'bg-white/80 backdrop-blur-sm'
+      scrolled ? 'bg-white border-b border-gray-200 shadow-sm' : 'bg-white/95'
     }`}>
       <div className="max-w-6xl mx-auto px-4 sm:px-6">
         <div className="flex items-center justify-between h-16">
 
           {/* Logo */}
-          <a href="#home" className="flex items-center gap-3 group">
+          <a href="#home" onClick={(e) => scrollToSection(e, '#home')} className="flex items-center gap-3 group">
             <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center shadow-sm logo-animate logo-glow cursor-pointer overflow-hidden border border-gray-100">
               <img src="/pp-removebg-preview.png" alt="TSSIA Logo" className="w-full h-full object-contain p-1" />
             </div>
@@ -69,6 +85,7 @@ export function Navbar({ onAdminClick, onVerifierClick }: NavbarProps) {
               <a
                 key={link.name}
                 href={link.href}
+                onClick={(e) => scrollToSection(e, link.href)}
                 className="text-gray-600 hover:text-gray-900 hover:bg-gray-100 px-3 py-2 rounded-lg text-sm font-medium transition-all"
               >
                 {link.name}
@@ -128,7 +145,7 @@ export function Navbar({ onAdminClick, onVerifierClick }: NavbarProps) {
               <a
                 key={link.name}
                 href={link.href}
-                onClick={() => setIsOpen(false)}
+                onClick={(e) => scrollToSection(e, link.href)}
                 className="block px-3 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 rounded-lg transition-all"
               >
                 {link.name}

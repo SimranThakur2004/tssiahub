@@ -1,4 +1,0 @@
-﻿src/components/ContactSection.tsx(1,10): error TS2305: Module '"framer-motion"' has no exported member 'useState'.
-src/components/ContactSection.tsx(1,20): error TS2305: Module '"framer-motion"' has no exported member 'FormEvent'.
-src/components/QRScanner.tsx(1,8): error TS6133: 'React' is declared but its value is never read.
-src/index.tsx(2,1): error TS6133: 'React' is declared but its value is never read.

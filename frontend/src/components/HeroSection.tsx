@@ -8,8 +8,18 @@ interface HeroSectionProps {
 
 export function HeroSection({ onExploreClick }: HeroSectionProps) {
   return (
-    <section id="home" className="pt-24 pb-16 bg-gradient-to-br from-blue-50 via-white to-white">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6">
+    <section id="home" className="relative pt-24 pb-20 overflow-hidden bg-white">
+      {/* Background Image */}
+      <div className="absolute inset-0 z-0">
+        <img 
+          src="/industrial_event_bg.png" 
+          alt="TSSIA Professional Industrial Backdrop" 
+          className="w-full h-full object-cover opacity-80"
+        />
+        <div className="absolute inset-0 bg-gradient-to-r from-white via-white/80 to-transparent" />
+      </div>
+      
+      <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
 
           {/* Left: Text */}
@@ -64,12 +74,12 @@ export function HeroSection({ onExploreClick }: HeroSectionProps) {
                 </motion.div>
 
                 {/* Decorative Floating Elements */}
-                <div className="absolute top-12 left-12 w-6 h-6 bg-blue-600 rounded-lg blur-xl opacity-20 animate-pulse" />
-                <div className="absolute bottom-12 right-12 w-8 h-8 bg-blue-400 rounded-full blur-xl opacity-20 animate-pulse" />
+                <div className="absolute top-12 left-12 w-6 h-6 bg-blue-600 rounded-lg opacity-10 animate-pulse" />
+                <div className="absolute bottom-12 right-12 w-8 h-8 bg-blue-400 rounded-full opacity-10 animate-pulse" />
               </div>
 
               {/* Reflection / Shadow */}
-              <div className="absolute -bottom-10 left-1/2 -translate-x-1/2 w-2/3 h-4 bg-blue-900/10 blur-2xl rounded-full" />
+              <div className="absolute -bottom-10 left-1/2 -translate-x-1/2 w-2/3 h-4 bg-blue-900/5 rounded-full" />
             </div>
 
             {/* Background Accents */}

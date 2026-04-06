@@ -79,6 +79,17 @@ export class BackendAPI {
     throw new Error('Failed to fetch events');
   }
 
+  static async getDashboardStats() {
+    const token = this.getToken();
+    const response = await fetch(`${API_BASE_URL}/events/dashboard-stats`, {
+      headers: { 'Authorization': `Bearer ${token}` }
+    });
+    if (response.ok) {
+      return await response.json();
+    }
+    throw new Error('Failed to fetch dashboard stats');
+  }
+
   static async getEvent(eventId: string) {
     const response = await fetch(`${API_BASE_URL}/events/${eventId}`);
     if (response.ok) {
@@ -167,11 +178,19 @@ export class BackendAPI {
   }
 
   // Participants
-  static async getParticipants(eventId?: string) {
+  static async getParticipants(eventId?: string, search?: string, status?: string, approvalStatus?: string) {
     const token = this.getToken() || this.getVerifierToken();
-    const endpoint = eventId
-      ? `${API_BASE_URL}/events/${eventId}/participants`
-      : `${API_BASE_URL}/participants`;
+    let endpoint = `${API_BASE_URL}/participants`;
+    
+    const params = new URLSearchParams();
+    if (eventId) params.append('eventId', eventId);
+    if (search) params.append('search', search);
+    if (status) params.append('status', status);
+    if (approvalStatus) params.append('approvalStatus', approvalStatus);
+    
+    if (params.toString()) {
+      endpoint += `?${params.toString()}`;
+    }
 
     const response = await fetch(endpoint, {
       headers: { 'Authorization': `Bearer ${token}` }
@@ -182,11 +201,11 @@ export class BackendAPI {
     throw new Error('Failed to fetch participants');
   }
 
-  static async registerForEvent(data: any) {
+  static async registerForEvent(eventId: string, formData: any) {
     const response = await fetch(`${API_BASE_URL}/participants/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data)
+      body: JSON.stringify({ eventId, formData })
     });
     const result = await response.json();
     if (response.ok) {
@@ -216,7 +235,7 @@ export class BackendAPI {
     return this.updateParticipant(id, { status, approvalStatus });
   }
 
-  static async addParticipantByAdmin(data: any) {
+  static async addParticipantByAdmin(eventId: string, formData: any) {
     const token = this.getToken();
     const response = await fetch(`${API_BASE_URL}/participants/register`, {
       method: 'POST',
@@ -224,7 +243,7 @@ export class BackendAPI {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${token}`
       },
-      body: JSON.stringify({ ...data, approvalStatus: 'approved' })
+      body: JSON.stringify({ eventId, formData: { ...formData, approvalStatus: 'approved' } })
     });
     const result = await response.json();
     if (response.ok) {

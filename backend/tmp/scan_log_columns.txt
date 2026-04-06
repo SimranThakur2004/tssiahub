@@ -1,0 +1,4 @@
+id: character
+event_id: character
+participant_id: character
+scanned_at: timestamp without time zone

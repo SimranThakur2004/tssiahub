@@ -15,12 +15,18 @@ import authRoutes from './routes/auth.js';
 import eventsRoutes from './routes/events.js';
 import participantsRoutes from './routes/participants.js';
 import verifierRoutes from './routes/verifiers.js';
-import templateRoutes from './routes/templates.js';
 import verificationRoutes from './routes/verification.js';
+import templatesRoutes from './routes/templates.js';
 
 // Initialize express app
 const app = express();
 const PORT = process.env.PORT || 5000;
+
+// Logging middleware
+app.use((req, res, next) => {
+  console.log(`[${new Date().toISOString()}] ${req.method} ${req.url}`);
+  next();
+});
 
 // Middleware
 app.use(cors({
@@ -41,8 +47,8 @@ app.use('/api/auth', authRoutes);
 app.use('/api/events', eventsRoutes);
 app.use('/api/participants', participantsRoutes);
 app.use('/api/verifiers', verifierRoutes);
-app.use('/api/templates', templateRoutes);
 app.use('/api/verification', verificationRoutes);
+app.use('/api/templates', templatesRoutes);
 
 
 

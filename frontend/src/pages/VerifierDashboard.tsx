@@ -2,8 +2,8 @@
 /* eslint-disable no-empty */
 import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ScanIcon, LogOutIcon, CheckCircleIcon, XCircleIcon, XIcon, UserIcon, CalendarIcon, MapPinIcon, ShieldIcon, UsersIcon, ActivityIcon, AlertTriangleIcon, ArrowRightIcon } from 'lucide-react';
-import { AnalyticsPanel } from '../components/AnalyticsPanel';
+import { ScanIcon, LogOutIcon, CheckCircleIcon, XCircleIcon, XIcon, UserIcon, CalendarIcon, MapPinIcon, ShieldIcon, UsersIcon, ActivityIcon, AlertTriangleIcon, ArrowRightIcon, MenuIcon } from 'lucide-react';
+
 import { useAuth, Participant, Event } from '../context/AuthContext';
 import { QRScanner } from '../components/QRScanner';
 
@@ -21,7 +21,7 @@ function playSuccessSound() {
     gainNode.gain.linearRampToValueAtTime(0, ctx.currentTime + 0.2);
     osc.start(ctx.currentTime);
     osc.stop(ctx.currentTime + 0.25);
-  } catch (e) {}
+  } catch (e) { }
 }
 
 function playErrorSound() {
@@ -38,7 +38,7 @@ function playErrorSound() {
     gainNode.gain.linearRampToValueAtTime(0, ctx.currentTime + 0.3);
     osc.start(ctx.currentTime);
     osc.stop(ctx.currentTime + 0.35);
-  } catch (e) {}
+  } catch (e) { }
 }
 
 function playDuplicateSound() {
@@ -54,7 +54,7 @@ function playDuplicateSound() {
     gainNode.gain.linearRampToValueAtTime(0, ctx.currentTime + 0.5);
     osc.start(ctx.currentTime);
     osc.stop(ctx.currentTime + 0.55);
-  } catch (e) {}
+  } catch (e) { }
 }
 
 interface VerifierDashboardProps {
@@ -68,7 +68,6 @@ export function VerifierDashboard({
     logout,
     getParticipantByQR,
     updateParticipantStatus,
-    updateParticipant,
     events,
     participants,
     addScanLog,
@@ -84,7 +83,7 @@ export function VerifierDashboard({
           </div>
           <div className="flex flex-col items-center gap-2">
             <div className="h-1 w-32 bg-gray-100 rounded-full overflow-hidden">
-              <motion.div 
+              <motion.div
                 className="h-full bg-blue-600"
                 initial={{ width: "0%" }}
                 animate={{ width: "100%" }}
@@ -108,12 +107,19 @@ export function VerifierDashboard({
     timestamp: Date;
     status: string;
   }>>([]);
-  const [isSelectionMode, setIsSelectionMode] = useState(user?.assignedEventIds && user.assignedEventIds.length > 1 && !user.assignedEventId);
+  // Fix: Improved selection mode logic - always show selection if multiple events exist
+  const hasMultipleEvents = (user?.assignedEventIds && user.assignedEventIds.length > 1);
+  console.log('Multiple events:', hasMultipleEvents);
+  const [isSelectionMode, setIsSelectionMode] = useState(true);
   const [selectedEventIds, setSelectedEventIds] = useState<string[]>(
-    user?.assignedEventIds && user.assignedEventIds.length > 0 
-      ? user.assignedEventIds 
-      : user?.assignedEventId ? [user.assignedEventId] : []
+    user?.assignedEventId ? [user.assignedEventId] : (user?.assignedEventIds || [])
   );
+
+  // Auto-select if only one event is assigned
+  useEffect(() => {
+    // Keep it in selection mode initially as requested
+    setIsSelectionMode(true);
+  }, [user]);
   const [currentTime, setCurrentTime] = useState(new Date());
   const [showStats, setShowStats] = useState(false);
   // Verification Result State
@@ -121,23 +127,36 @@ export function VerifierDashboard({
     type: 'success' | 'duplicate' | 'invalid' | null;
     participant?: Participant;
   }>({ type: null });
-  const [editMode, setEditMode] = useState(false);
-  const [editedParticipant, setEditedParticipant] = useState<Partial<Participant>>({});
   const [showScanner, setShowScanner] = useState(false);
+  const [showMobileMenu, setShowMobileMenu] = useState(false);
 
-  // Get scan logs for this event and verifier
-  const eventScanLogs = scanLogs.filter(log => selectedEventIds.includes(log.eventId) && log.verifierId === user?.id);
+  const eventScanLogs = scanLogs.filter(log => selectedEventIds.includes(log.eventId));
   // Stats
   const totalEventParticipants = participants.filter((p) => selectedEventIds.includes(p.eventId)).length;
   const approvedCount = participants.filter((p) => selectedEventIds.includes(p.eventId) && p.approvalStatus === 'approved').length;
   const verifiedCount = participants.filter((p) => selectedEventIds.includes(p.eventId) && p.status === 'verified').length;
+  const myScansCount = eventScanLogs.length;
+
+  // Derive stats from eventScanLogs + scanHistory
   const duplicateCount = scanHistory.filter(s => s.status === 'duplicate').length;
   const invalidCount = scanHistory.filter(s => s.status === 'invalid').length;
-  const myScansCount = eventScanLogs.length + scanHistory.length;
 
   useEffect(() => {
     const timer = setInterval(() => setCurrentTime(new Date()), 1000);
-    return () => clearInterval(timer);
+    // Request audio context permission on first click/interaction if needed
+    const unlockAudio = () => {
+      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      if (AudioCtx) {
+        const ctx = new AudioCtx();
+        ctx.resume();
+      }
+      window.removeEventListener('click', unlockAudio);
+    };
+    window.addEventListener('click', unlockAudio);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('click', unlockAudio);
+    };
   }, []);
 
   const isEventActive = (ev: Event) => {
@@ -162,9 +181,14 @@ export function VerifierDashboard({
   };
 
   const handleEventSelect = (eventId: string) => {
-    setSelectedEventIds(prev => 
-      prev.includes(eventId) ? prev.filter(id => id !== eventId) : [...prev, eventId]
-    );
+    setSelectedEventIds([eventId]);
+    const event = events.find(e => e.id === eventId);
+    if (event && isEventActive(event)) {
+      setIsSelectionMode(false);
+      setShowScanner(true);
+    } else {
+      alert("Selected event is not currently active. Check the event date and time.");
+    }
   };
 
   const handleToggleScanner = () => {
@@ -179,11 +203,7 @@ export function VerifierDashboard({
     setShowScanner(!showScanner);
   };
 
-  const handleStartVerifying = () => {
-    if (selectedEventIds.length > 0) {
-      setIsSelectionMode(false);
-    }
-  };
+
 
   const handleLogout = () => {
     logout();
@@ -191,26 +211,26 @@ export function VerifierDashboard({
   };
   if (!assignedEvent && !isSelectionMode) {
     return <div className="min-h-screen bg-[#F8F9FC] flex flex-col items-center justify-center text-gray-900 p-10 text-center relative overflow-hidden">
-        <div className="absolute inset-0 bg-gradient-to-br from-red-500/5 to-transparent opacity-50" />
-        <div className="relative z-10 w-24 h-24 bg-red-500/10 border border-red-500/20 rounded-3xl flex items-center justify-center mb-8 shadow-[0_0_50px_rgba(239,68,68,0.1)]">
-          <XCircleIcon className="w-12 h-12 text-red-500" />
-        </div>
-        <h2 className="relative z-10 text-4xl font-black uppercase tracking-tighter mb-4">Event Not Found</h2>
-        <p className="relative z-10 text-gray-600 max-w-sm font-black text-[11px] uppercase tracking-[0.4em] leading-relaxed">
-          No event is currently assigned to your account identifier. Terminal access restricted.
-        </p>
-        <button onClick={handleLogout} className="relative z-10 mt-12 px-10 py-5 bg-white text-black font-black uppercase tracking-widest text-[11px] rounded-2xl hover:scale-[1.05] active:scale-[0.95] transition-all">
-          Logout
-        </button>
-      </div>;
+      <div className="absolute inset-0 bg-gradient-to-br from-red-500/5 to-transparent opacity-50" />
+      <div className="relative z-10 w-24 h-24 bg-red-500/10 border border-red-500/20 rounded-3xl flex items-center justify-center mb-8 shadow-[0_0_50px_rgba(239,68,68,0.1)]">
+        <XCircleIcon className="w-12 h-12 text-red-500" />
+      </div>
+      <h2 className="relative z-10 text-4xl font-black uppercase tracking-tighter mb-4">Event Not Found</h2>
+      <p className="relative z-10 text-gray-600 max-w-sm font-black text-[11px] uppercase tracking-[0.4em] leading-relaxed">
+        No event is currently assigned to your account identifier. Terminal access restricted.
+      </p>
+      <button onClick={handleLogout} className="relative z-10 mt-12 px-10 py-5 bg-white text-black font-black uppercase tracking-widest text-[11px] rounded-2xl hover:scale-[1.05] active:scale-[0.95] transition-all">
+        Logout
+      </button>
+    </div>;
   }
 
   // Determine verifier schedule for this event
   const handleScan = (qrCode: string) => {
     const participant = getParticipantByQR(qrCode);
     setManualCode('');
-    setEditMode(false);
-    
+
+    // Check if participant exists and belongs to selected events
     if (!participant || !selectedEventIds.includes(participant.eventId) || participant.approvalStatus !== 'approved') {
       setScannedParticipant(null);
       setVerificationResult({ type: 'invalid' });
@@ -219,7 +239,6 @@ export function VerifierDashboard({
     }
 
     setScannedParticipant(participant);
-    setEditedParticipant({ name: participant.name, email: participant.email, phone: participant.phone });
 
     if (participant.status === 'verified') {
       setVerificationResult({ type: 'duplicate', participant });
@@ -227,7 +246,7 @@ export function VerifierDashboard({
     } else {
       setVerificationResult({ type: 'success', participant });
       playSuccessSound();
-      
+
       // Auto-verify immediately
       updateParticipantStatus(participant.id, 'verified');
       addScanLog({
@@ -237,13 +256,13 @@ export function VerifierDashboard({
         participantId: participant.id,
         participantName: participant.name
       });
-      
+
       const updatedParticipant: Participant = {
         ...participant,
         status: 'verified' as const,
         verifiedAt: new Date().toISOString()
       };
-      
+
       setScanHistory((prev) => [{
         participant: updatedParticipant,
         timestamp: new Date(),
@@ -255,7 +274,7 @@ export function VerifierDashboard({
   const handleManualSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!manualCode.trim() || isProcessingManual) return;
-    
+
     setIsProcessingManual(true);
     // Simulate a small delay for "effective" feel
     setTimeout(() => {
@@ -264,12 +283,7 @@ export function VerifierDashboard({
     }, 600);
   };
   return (
-    <div className="h-[100dvh] bg-slate-50 font-sans text-gray-900 selection:bg-indigo-500/20 overflow-hidden flex flex-col relative">
-      {/* Immersive Background Elements - Softened for Light Mode */}
-      <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-indigo-500/5 rounded-full blur-[120px]" />
-        <div className="absolute bottom-[-10%] right-[-10%] w-[50%] h-[50%] bg-blue-500/5 rounded-full blur-[150px]" />
-      </div>
+    <div className="h-[100dvh] bg-gray-50 font-sans text-gray-900 selection:bg-blue-500/20 overflow-hidden flex flex-col relative">
       {/* ===== VERIFICATION RESULT MODAL ===== */}
       <AnimatePresence>
         {verificationResult.type && (
@@ -277,245 +291,218 @@ export function VerifierDashboard({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-[#0F172A]/80 backdrop-blur-md"
+            className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xl"
           >
             <motion.div
               initial={{ scale: 0.9, opacity: 0, y: 40 }}
               animate={{ scale: 1, opacity: 1, y: 0 }}
               exit={{ scale: 0.9, opacity: 0, y: 40 }}
-              className="bg-white border border-slate-200 rounded-[2.5rem] shadow-2xl w-full max-w-md overflow-hidden flex flex-col relative"
+              className="bg-white border border-slate-200 rounded-[3rem] shadow-[0_32px_64px_-16px_rgba(0,0,0,0.2)] w-full max-w-lg overflow-hidden flex flex-col relative"
             >
-               <div className={`absolute top-0 left-0 right-0 h-1 ${
-                 verificationResult.type === 'success' ? 'bg-emerald-500' : 
-                 verificationResult.type === 'duplicate' ? 'bg-amber-500' : 'bg-red-500'
-               }`} />
-               
-               {/* Modal Content */}
-               <div className={`p-8 text-center ${
-                 verificationResult.type === 'success' ? 'bg-emerald-500/5' : 
-                 verificationResult.type === 'duplicate' ? 'bg-amber-500/5' : 'bg-red-500/5'
-               }`}>
-                 <motion.div 
-                   initial={{ scale: 0.5 }}
-                   animate={{ scale: 1 }}
-                   className="w-20 h-20 rounded-3xl bg-white/5 border border-white/10 flex items-center justify-center mx-auto mb-6 shadow-2xl"
-                 >
-                   {verificationResult.type === 'success' && <CheckCircleIcon className="w-10 h-10 text-emerald-400" />}
-                   {verificationResult.type === 'duplicate' && <AlertTriangleIcon className="w-10 h-10 text-amber-400" />}
-                   {verificationResult.type === 'invalid' && <XCircleIcon className="w-10 h-10 text-red-100" />}
-                 </motion.div>
-                 <h2 className={`text-2xl font-black uppercase tracking-tighter ${
-                   verificationResult.type === 'success' ? 'text-emerald-400' : 
-                   verificationResult.type === 'duplicate' ? 'text-amber-400' : 'text-red-400'
-                 }`}>
-                   {verificationResult.type === 'success' ? 'Verify Success' : 
-                    verificationResult.type === 'duplicate' ? 'Duplicate Link' : 'Access Denied'}
-                 </h2>
-                 <p className="text-[10px] font-bold text-gray-500 uppercase tracking-[0.4em] mt-2">Biometric Scan Complete</p>
-               </div>
+              <div className={`absolute top-0 left-0 right-0 h-2 ${verificationResult.type === 'success' ? 'bg-emerald-500' :
+                  verificationResult.type === 'duplicate' ? 'bg-amber-500' : 'bg-red-500'
+                }`} />
 
-               {/* Participant Details & Edit Form */}
-               {verificationResult.participant && (
-                 <div className="p-8 space-y-6">
-                   {editMode ? (
-                     <div className="space-y-4">
-                       {[
-                         { label: 'Identified Name', key: 'name', type: 'text' },
-                         { label: 'Contact Channel', key: 'phone', type: 'text' },
-                         { label: 'Digital Mail', key: 'email', type: 'email' },
-                       ].map(f => (
-                         <div key={f.key}>
-                           <label className="text-[9px] font-black text-indigo-300/40 uppercase tracking-widest block mb-2">{f.label}</label>
-                           <input 
-                             type={f.type} 
-                             value={(editedParticipant as any)[f.key] || ''} 
-                             onChange={e => setEditedParticipant({...editedParticipant, [f.key]: e.target.value})} 
-                             className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm font-bold text-white focus:border-indigo-500 outline-none transition-all" 
-                           />
-                         </div>
-                       ))}
-                       <button 
-                         onClick={async () => {
-                           if (verificationResult.participant) {
-                             await updateParticipant(verificationResult.participant.id, editedParticipant);
-                             setVerificationResult({ ...verificationResult, participant: { ...verificationResult.participant, ...editedParticipant } as Participant });
-                             setEditMode(false);
-                           }
-                         }}
-                         className="w-full py-4 bg-indigo-600 text-white rounded-2xl font-black uppercase tracking-widest text-xs hover:bg-indigo-700 transition-all shadow-lg shadow-indigo-600/20 mt-2"
-                       >
-                         Sync Records
-                       </button>
-                     </div>
-                   ) : (
-                     <div className="space-y-6 text-center">
-                       <div>
-                         <p className="text-2xl font-black text-white mb-2">{verificationResult.participant.name}</p>
-                         <div className="inline-flex items-center gap-2 px-3 py-1 bg-white/5 border border-white/10 rounded-full">
-                           <ShieldIcon className="w-3 h-3 text-indigo-400" />
-                           <span className="text-[9px] font-bold text-indigo-200/60 uppercase tracking-widest line-clamp-1 max-w-[200px]">{verificationResult.participant.qrCode}</span>
-                         </div>
-                       </div>
-                       
-                        <div className="bg-slate-50 border border-slate-100 rounded-2xl p-5 flex flex-col gap-4 text-left">
-                          {verificationResult.participant.phone && (
-                            <div className="flex justify-between items-center border-b border-slate-200 pb-4">
-                              <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Phone</span>
-                              <span className="text-sm font-bold text-slate-900">{verificationResult.participant.phone}</span>
-                            </div>
-                          )}
-                          <div className="flex justify-between items-center">
-                            <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Email</span>
-                            <span className="text-sm font-bold text-slate-900 truncate ml-6">{verificationResult.participant.email}</span>
-                          </div>
-                        </div>
-                        
-                        {verificationResult.type === 'success' && (
-                          <button onClick={() => setEditMode(true)} className="flex items-center justify-center gap-2 w-full text-indigo-600 font-black uppercase tracking-widest text-[10px] hover:text-indigo-700 transition-colors py-2 border border-indigo-100 rounded-xl hover:bg-indigo-50">
-                            <UserIcon className="w-3 h-3" /> Override Record Info
-                          </button>
-                        )}
-                      </div>
-                    )}
+              <div className={`p-8 text-center ${verificationResult.type === 'success' ? 'bg-green-50/50' :
+                  verificationResult.type === 'duplicate' ? 'bg-amber-50/50' : 'bg-red-50/50'
+                }`}>
+                <motion.div
+                  animate={{ scale: [0.8, 1.1, 1] }}
+                  className="w-20 h-20 rounded-2xl bg-white border border-gray-100 flex items-center justify-center mx-auto mb-6 shadow-sm"
+                >
+                  {verificationResult.type === 'success' && <CheckCircleIcon className="w-10 h-10 text-green-500" />}
+                  {verificationResult.type === 'duplicate' && <AlertTriangleIcon className="w-10 h-10 text-amber-500" />}
+                  {verificationResult.type === 'invalid' && <XCircleIcon className="w-10 h-10 text-red-500" />}
+                </motion.div>
+
+                <h2 className={`text-2xl font-bold uppercase tracking-tight ${verificationResult.type === 'success' ? 'text-green-700' :
+                    verificationResult.type === 'duplicate' ? 'text-amber-700' : 'text-red-700'
+                  }`}>
+                  {verificationResult.type === 'success' ? 'Valid Ticket' :
+                    verificationResult.type === 'duplicate' ? 'Already Scanned' : 'Invalid Ticket'}
+                </h2>
+                <p className="text-xs font-medium text-gray-500 uppercase tracking-widest mt-2">{verificationResult.type === 'success' ? 'Successfully Verified' : 'Action Required'}</p>
+              </div>
+
+              {verificationResult.participant && (
+                <div className="p-10 pt-0 space-y-8">
+                  <div className="text-center group">
+                    <p className="text-3xl font-black text-slate-900 mb-3">{verificationResult.participant.name}</p>
+                    <div className="inline-flex items-center gap-3 px-4 py-2 bg-slate-50 border border-slate-100 rounded-2xl">
+                      <ShieldIcon className="w-4 h-4 text-indigo-600" />
+                      <span className="text-xs font-black text-indigo-900/60 uppercase tracking-[0.2em]">{verificationResult.participant.qrCode}</span>
+                    </div>
                   </div>
-                )}
 
-               {/* Footer Controls */}
-               <div className="px-8 pb-8 mt-auto">
-                 {!editMode && (
-                   <button 
-                     onClick={() => setVerificationResult({ type: null })}
-                     className="w-full py-5 bg-gradient-to-r from-indigo-600 to-purple-600 shadow-xl shadow-indigo-600/20 text-white rounded-2xl font-black uppercase tracking-widest text-sm hover:scale-[1.02] active:scale-95 transition-all flex items-center justify-center gap-3 group"
-                   >
-                     <ScanIcon className="w-5 h-5 group-hover:rotate-12 transition-transform" /> Acknowledge & Rescan
-                   </button>
-                 )}
-               </div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="bg-gray-50 border border-gray-100 rounded-xl p-4">
+                      <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider block mb-1">Organization</span>
+                      <p className="text-sm font-semibold text-gray-800 line-clamp-2">{verificationResult.participant.organization || '-'}</p>
+                    </div>
+                    <div className="bg-gray-50 border border-gray-100 rounded-xl p-4">
+                      <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider block mb-1">Designation</span>
+                      <p className="text-sm font-semibold text-gray-800 line-clamp-2">{verificationResult.participant.designation || '-'}</p>
+                    </div>
+                  </div>
+
+                  <div className="bg-gray-900 rounded-2xl p-6 text-white relative overflow-hidden">
+                    <div className="flex justify-between items-center relative z-10">
+                      <div>
+                        <span className="text-xs font-semibold text-gray-400 uppercase tracking-wider block mb-1">Status</span>
+                        <span className="text-lg font-bold uppercase tracking-tight">{verificationResult.participant.approvalStatus}</span>
+                      </div>
+                      <div className="text-right">
+                        <span className="text-xs font-semibold text-gray-400 uppercase tracking-wider block mb-1">Session</span>
+                        <span className="text-lg font-bold uppercase tracking-tight text-green-400">Active</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <div className="p-8 pt-0">
+                <button
+                  onClick={() => setVerificationResult({ type: null })}
+                  className={`w-full py-4 rounded-xl font-bold uppercase tracking-widest text-sm shadow-lg transition-all active:scale-95 flex items-center justify-center gap-3 ${verificationResult.type === 'success' ? 'bg-green-600 hover:bg-green-700 text-white shadow-green-600/20' :
+                      verificationResult.type === 'duplicate' ? 'bg-amber-600 hover:bg-amber-700 text-white shadow-amber-600/20' : 'bg-red-600 hover:bg-red-700 text-white shadow-red-600/20'
+                    }`}
+                >
+                  <ScanIcon className="w-5 h-5" /> CONTINUE SCANNING
+                </button>
+              </div>
             </motion.div>
           </motion.div>
         )}
       </AnimatePresence>
 
-      <div className="relative z-10 flex-1 flex flex-col">
+      <div className="relative z-10 flex-1 flex flex-col w-full h-full">
         {/* Bento Header */}
-        <header className="shrink-0 bg-white/80 backdrop-blur-2xl border-b border-slate-200 relative z-50">
-          <div className="absolute bottom-0 left-0 right-0 h-[1px] bg-gradient-to-r from-transparent via-indigo-500/10 to-transparent" />
-          <div className="max-w-[1600px] mx-auto flex items-center justify-between px-6 md:px-10 py-5">
-            <div className="flex items-center gap-4 md:gap-6">
-              <div className="w-12 h-12 md:w-14 md:h-14 bg-indigo-600 rounded-2xl flex items-center justify-center shadow-lg shadow-indigo-600/20">
-                <ShieldIcon className="w-6 h-6 md:w-7 md:h-7 text-white" />
+        <header className="shrink-0 bg-white border-b border-gray-200 relative z-50 w-full">
+          <div className="w-full flex items-center justify-between px-4 md:px-10 py-4">
+            <div className="flex items-center gap-4">
+              <div className="w-10 h-10 bg-blue-600 rounded-lg flex items-center justify-center shadow-sm">
+                <ShieldIcon className="w-5 h-5 text-white" />
               </div>
               <div>
-                <h1 className="text-lg md:text-2xl font-black uppercase tracking-tighter leading-none mb-1 text-slate-900">
-                  Verifier <span className="text-indigo-600">Pro</span>
+                <h1 className="text-lg font-bold tracking-tight text-gray-900">
+                  Scanner Dashboard
                 </h1>
-                <div className="flex items-center gap-2">
-                  <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                  <span className="text-[8px] md:text-[9px] font-black text-slate-400 uppercase tracking-[0.2em]">Live Protocol Active</span>
+                <div className="flex items-center gap-2 mt-0.5">
+                  <span className="relative flex h-2 w-2">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-green-500"></span>
+                  </span>
+                  <span className="text-xs font-semibold text-gray-500">System Online</span>
                 </div>
               </div>
             </div>
 
-            <div className="flex items-center gap-4 md:gap-10">
+            <div className="flex items-center gap-4 md:gap-6">
               <div className="hidden lg:flex flex-col items-end">
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-[0.4em] mb-1">{assignedEvent?.title.toUpperCase()}</span>
-                <span className="text-lg font-black text-slate-900 uppercase tracking-widest tabular-nums">{currentTime.toLocaleTimeString([], { hour12: false })}</span>
+                <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-0.5">
+                  {isSelectionMode ? 'Events' : 'Scanner Phase'}
+                </span>
+                <span className="text-sm font-bold text-gray-900 tabular-nums">{currentTime.toLocaleTimeString([], { hour12: true })}</span>
               </div>
+              {!isSelectionMode && (
+                <button
+                  onClick={() => setIsSelectionMode(true)}
+                  className="flex items-center gap-2 px-4 py-2 bg-blue-50 text-blue-700 rounded-lg hover:bg-blue-100 transition-all font-semibold text-sm"
+                >
+                  <ArrowRightIcon className="w-4 h-4 rotate-180" /> 
+                  <span className="hidden sm:inline">Switch Event</span>
+                </button>
+              )}
+              {!isSelectionMode && (
+                <button
+                  onClick={() => setShowMobileMenu(!showMobileMenu)}
+                  className="xl:hidden flex items-center gap-2 px-3 py-2 bg-white border border-gray-200 text-gray-700 rounded-lg hover:bg-gray-50 transition-all shadow-sm active:scale-95"
+                >
+                  <MenuIcon className="w-5 h-5" />
+                </button>
+              )}
               <button
                 onClick={handleLogout}
-                className="group flex items-center gap-2 md:gap-3 px-4 md:px-6 py-3 md:py-4 bg-slate-50 hover:bg-red-50 border border-slate-200 rounded-2xl transition-all"
+                className="group flex items-center gap-2 px-4 py-2 bg-white hover:bg-red-50 border border-gray-200 rounded-lg transition-all shadow-sm active:scale-95"
               >
-                <LogOutIcon className="w-4 h-4 md:w-5 md:h-5 text-slate-400 group-hover:text-red-500 transition-colors" />
-                <span className="text-[9px] font-black text-slate-400 group-hover:text-red-500 uppercase tracking-widest hidden sm:inline">Disengage</span>
+                <LogOutIcon className="w-4 h-4 text-gray-500 group-hover:text-red-600 transition-colors" />
+                <span className="text-sm font-semibold text-gray-600 group-hover:text-red-600 hidden sm:inline">Logout</span>
               </button>
             </div>
           </div>
         </header>
 
-        <main className="flex-1 min-h-0 px-4 md:px-10 flex flex-col relative py-4 overflow-hidden">
-          <div className="max-w-[1700px] mx-auto w-full h-full flex flex-col overflow-hidden">
-            
-            {/* Selection Mode Bento */}
+        <main className="flex-1 w-full px-2 md:px-6 lg:px-10 flex flex-col relative py-2 md:py-4 overflow-y-auto lg:overflow-hidden no-scrollbar">
+          <div className="w-full min-h-full lg:h-full flex flex-col lg:overflow-hidden">
+
             {isSelectionMode ? (
-              <div className="flex-1 flex flex-col justify-center items-center p-6 md:p-12 relative">
-                {/* Decorative background for selection */}
-                <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-4xl h-full max-h-[600px] bg-indigo-500/5 rounded-[5rem] blur-3xl pointer-events-none" />
-                
-                <div className="relative text-center mb-16 shrink-0">
-                  <motion.div
-                    initial={{ opacity: 0, scale: 0.9 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    className="inline-flex items-center gap-2 px-4 py-1.5 bg-indigo-50 border border-indigo-100 rounded-full mb-6"
-                  >
-                    <ShieldIcon className="w-3.5 h-3.5 text-indigo-600" />
-                    <span className="text-[10px] font-black text-indigo-600 uppercase tracking-[0.3em]">Authentication Protocol Active</span>
-                  </motion.div>
-                  <h2 className="text-4xl md:text-6xl font-black text-slate-900 uppercase tracking-tighter mb-4">
-                    Initialize <span className="text-indigo-600">Node</span>
+              <div className="flex-1 flex flex-col justify-center items-center p-6 md:p-12 relative overflow-y-auto no-scrollbar">
+                <div className="relative text-center mb-12 shrink-0">
+                  <h2 className="text-3xl md:text-5xl font-extrabold text-gray-900 tracking-tight mb-4">
+                    Scanner Interface
                   </h2>
-                  <p className="text-slate-400 font-bold uppercase tracking-[0.4em] text-[10px] md:text-xs">Select target deployment for verification operations</p>
+                  <p className="text-gray-500 font-medium text-sm md:text-base max-w-lg mx-auto">
+                    Choose an event below to start scanning attendee tickets.
+                  </p>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 w-full max-w-6xl relative overflow-y-auto no-scrollbar max-h-[50vh] px-4">
-                  {events.map((event, idx) => {
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 w-full pt-2">
+                  {[...events.filter(e => !e.isDeleted)].sort((a, b) => {
+                    const timeA = new Date(`${a.date}T${a.startTime || '00:00'}`).getTime();
+                    const timeB = new Date(`${b.date}T${b.startTime || '00:00'}`).getTime();
+                    return timeA - timeB;
+                  }).map((event, idx) => {
                     const isSelected = selectedEventIds.includes(event.id);
                     return (
                       <motion.button
                         key={event.id}
-                        initial={{ opacity: 0, y: 20 }}
+                        initial={{ opacity: 0, y: 30 }}
                         animate={{ opacity: 1, y: 0 }}
-                        transition={{ delay: idx * 0.1 }}
+                        transition={{ delay: idx * 0.05 }}
                         onClick={() => handleEventSelect(event.id)}
-                        className={`group relative flex flex-col items-start p-8 rounded-[2.5rem] border transition-all duration-500 text-left overflow-hidden ${
-                          isSelected 
-                            ? 'bg-indigo-600 border-indigo-400 shadow-xl shadow-indigo-600/20' 
-                            : 'bg-white border-slate-200 hover:border-indigo-300 shadow-sm hover:shadow-md'
-                        }`}
+                        className={`group relative flex flex-col items-start p-10 rounded-[3rem] border-2 transition-all duration-500 text-left overflow-hidden h-full ${isSelected
+                            ? 'bg-slate-900 border-indigo-500 shadow-[0_20px_50px_rgba(31,41,55,0.3)]'
+                            : 'bg-white border-slate-100 hover:border-indigo-200 shadow-xl hover:shadow-2xl'
+                          }`}
                       >
-                        {/* Hover/Active Gradients */}
-                        <div className={`absolute inset-0 bg-gradient-to-br from-white/10 to-transparent opacity-0 group-hover:opacity-100 transition-opacity ${isSelected ? 'opacity-100' : ''}`} />
-                        
-                        <div className="relative z-10 w-full">
-                          <div className="flex justify-between items-start mb-6">
-                             <div className={`w-14 h-14 rounded-2xl flex items-center justify-center shadow-lg transition-transform group-hover:scale-110 duration-500 ${
-                               isSelected ? 'bg-white/20' : 'bg-indigo-500/10 border border-indigo-500/20 text-indigo-400'
-                             }`}>
-                               <CalendarIcon className="w-7 h-7" />
-                             </div>
-                             <div className={`text-[9px] font-black uppercase tracking-widest px-3 py-1 rounded-full border ${
-                               isSelected ? 'border-white/40 text-white' : 'border-emerald-500/20 text-emerald-400 bg-emerald-500/5'
-                             }`}>
-                               Active Node
-                             </div>
+                        <div className="relative z-10 w-full flex flex-col h-full">
+                          <div className="flex justify-between items-start mb-8">
+                            <div className={`w-16 h-16 rounded-[2rem] flex items-center justify-center shadow-lg transition-all duration-500 group-hover:scale-110 ${isSelected ? 'bg-indigo-600 text-white' : 'bg-indigo-50 text-indigo-600'
+                              }`}>
+                              <CalendarIcon className="w-8 h-8" />
+                            </div>
+                            <div className={`text-[10px] font-black uppercase tracking-widest px-4 py-2 rounded-full border-2 transition-colors duration-500 ${isSelected ? 'border-emerald-500 text-emerald-400' : 'border-slate-100 text-slate-400 group-hover:border-indigo-100'
+                              }`}>
+                              {isSelected ? 'Ready' : 'Link Available'}
+                            </div>
                           </div>
-                          
-                          <h3 className={`text-xl font-black uppercase tracking-tight mb-2 leading-tight ${
-                            isSelected ? 'text-white' : 'text-slate-900'
-                          }`}>
+
+                          <h3 className={`text-2xl font-black uppercase tracking-tight mb-4 leading-tight group-hover:translate-x-1 transition-transform duration-500 ${isSelected ? 'text-white' : 'text-slate-900 group-hover:text-indigo-600'
+                            }`}>
                             {event.title}
                           </h3>
-                          
-                          <div className="space-y-4 pt-4 border-t border-slate-100">
-                             <div className="flex items-center gap-3">
-                               <MapPinIcon className={`w-3.5 h-3.5 ${isSelected ? 'text-white/60' : 'text-indigo-600'}`} />
-                               <span className={`text-[10px] font-bold uppercase tracking-widest ${isSelected ? 'text-white/70' : 'text-slate-500'}`}>
-                                 {event.address}
-                               </span>
-                             </div>
-                             <div className="flex items-center gap-3">
-                               <UsersIcon className={`w-3.5 h-3.5 ${isSelected ? 'text-white/60' : 'text-indigo-600'}`} />
-                               <span className={`text-[10px] font-bold uppercase tracking-widest ${isSelected ? 'text-white/70' : 'text-slate-500'}`}>
-                                 {participants.filter(p => p.eventId === event.id).length} Registered Units
-                               </span>
-                             </div>
+
+                          <div className={`mt-auto space-y-4 pt-6 border-t ${isSelected ? 'border-white/10' : 'border-slate-50'}`}>
+                            <div className="flex items-center gap-3">
+                              <MapPinIcon className={`w-4 h-4 ${isSelected ? 'text-indigo-400' : 'text-slate-400'}`} />
+                              <span className={`text-[11px] font-bold uppercase tracking-widest ${isSelected ? 'text-slate-400' : 'text-slate-500'}`}>
+                                {event.address}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-3">
+                              <UsersIcon className={`w-4 h-4 ${isSelected ? 'text-indigo-400' : 'text-slate-400'}`} />
+                              <span className={`text-[11px] font-bold uppercase tracking-widest ${isSelected ? 'text-slate-400' : 'text-slate-500'}`}>
+                                {participants.filter(p => p.eventId === event.id).length} Active Units
+                              </span>
+                            </div>
                           </div>
                         </div>
 
-                        {/* Animated bottom beam for focused/active state */}
                         {isSelected && (
-                          <motion.div 
-                            layoutId="active-beam"
-                            className="absolute bottom-0 left-0 right-0 h-1 bg-white shadow-[0_-4px_20px_white]"
+                          <motion.div
+                            initial={{ scale: 0, opacity: 0 }}
+                            animate={{ scale: 1, opacity: 1 }}
+                            className="absolute -right-12 -bottom-12 w-48 h-48 bg-indigo-600/5 rounded-full blur-3xl pointer-events-none"
                           />
                         )}
                       </motion.button>
@@ -523,205 +510,147 @@ export function VerifierDashboard({
                   })}
                 </div>
 
-                {selectedEventIds.length > 0 && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="mt-16 relative group shrink-0"
-                  >
-                    <button
-                      onClick={handleStartVerifying}
-                      className="px-12 py-5 bg-indigo-600 text-white rounded-[2rem] font-black uppercase tracking-[0.3em] text-sm hover:scale-105 active:scale-95 transition-all shadow-xl shadow-indigo-600/30 flex items-center gap-4 group"
-                    >
-                      Initialize Uplink
-                      <ArrowRightIcon className="w-5 h-5 group-hover:translate-x-2 transition-transform" />
-                    </button>
-                     <div className="absolute -inset-4 bg-indigo-500/10 rounded-[3rem] -z-10 blur-xl opacity-0 group-hover:opacity-100 transition-opacity" />
-                  </motion.div>
-                )}
+
               </div>
             ) : (
-              /* Modern Single Screen / Split Dashboard */
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 lg:gap-6 h-full min-h-0 w-full relative overflow-hidden">
-                
-                {/* Left/Top Area: Live Scanner */}
-                <div className="bg-white border border-slate-200 rounded-[2.5rem] shadow-xl relative order-1 lg:order-1 z-0 group/main-scanner overflow-hidden flex flex-col min-h-[400px] lg:h-full">
-                   <div className="absolute inset-0 bg-gradient-to-b from-indigo-500/5 to-transparent opacity-0 group-hover/main-scanner:opacity-100 transition-opacity" />
-                   {showScanner ? (
-                     <div className="flex-1 w-full h-full relative overflow-hidden">
-                       <QRScanner 
-                         inline 
-                         onScan={handleScan}
-                         onClose={() => setShowScanner(false)} 
-                       />
-                     </div>
-                   ) : (
-                     <div className="flex-1 w-full flex flex-col items-center justify-center p-8 relative z-10">
-                        <motion.button
-                          whileHover={{ scale: 1.05 }}
-                          whileTap={{ scale: 0.95 }}
-                          onClick={handleToggleScanner}
-                          className="group/scan relative w-56 h-56 md:w-72 md:h-72 rounded-full flex items-center justify-center transition-all bg-indigo-600/10 border border-indigo-500/30 shadow-[0_0_50px_rgba(79,70,229,0.1)] mb-8"
-                        >
-                          <div className="absolute inset-0 rounded-full bg-indigo-500/20 animate-ping opacity-20" />
-                          <div className="absolute inset-4 rounded-full bg-indigo-500/10 group-hover/scan:bg-indigo-500/20 transition-colors border border-indigo-500/20" />
-                          <div className="relative flex flex-col items-center gap-4">
-                             <div className="p-6 bg-indigo-600 rounded-3xl shadow-lg shadow-indigo-600/40">
-                               <ScanIcon className="w-12 h-12 text-white" />
-                             </div>
-                             <div className="text-center">
-                               <span className="text-sm font-black text-slate-900 uppercase tracking-[0.2em] group-hover:text-indigo-600 transition-colors">Initialize Scan</span>
-                               <span className="text-[9px] text-slate-500 mt-1 block font-bold uppercase tracking-widest">Active Event Check Required</span>
-                             </div>
-                          </div>
-                        </motion.button>
-                        <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.3em] text-center px-8">Terminal Armed & Ready</p>
-                     </div>
-                   )}
-                </div>
+              /* Professional Command Center Dashboard */
+              <div className="flex-1 w-full flex flex-col md:flex-row gap-[clamp(1rem,2vw,1.5rem)] relative lg:min-h-0 py-[clamp(1rem,3vw,2rem)]">
 
-                  {/* Right/Bottom Area: Control Center */}
-                  <div className="flex flex-col gap-4 order-2 lg:order-2 z-10 h-full min-h-0 relative overflow-hidden">
-                    
-                    {/* Scrollable Container */}
-                    <div className="flex-1 bg-white border border-slate-200 rounded-[2.5rem] shadow-xl p-4 md:p-6 lg:p-8 flex flex-col overflow-y-auto no-scrollbar relative min-h-0 text-slate-900">
-                   
-                     {/* Interaction Handle (Mobile) */}
-                     <div className="w-12 h-1 bg-slate-200 rounded-full mx-auto mb-6 lg:hidden shrink-0" />
-                     
-                     {/* Control Center Header */}
-                      <div className="mb-6 shrink-0">
-                        <div className="flex items-center gap-2 mb-2">
-                          <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                          <span className="text-[10px] font-black text-emerald-600 uppercase tracking-[0.3em]">Link Secure</span>
-                        </div>
-                        <h2 className="text-xl md:text-2xl font-black tracking-tighter text-slate-900 uppercase mb-2">
-                          {selectedEventIds.length > 1 ? `Control: ${selectedEventIds.length} Nodes` : (events.find(e => e.id === selectedEventIds[0])?.title || 'Unknown Ops')}
-                        </h2>
-                        <div className="flex items-center gap-3">
-                            <div className="flex items-center gap-2 px-3 py-1 bg-slate-50 border border-slate-100 rounded-lg">
-                               <CalendarIcon className="w-3 h-3 text-indigo-600" />
-                               <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">{currentTime.toLocaleDateString([], { month: 'short', day: 'numeric' })}</span>
-                            </div>
-                            <div className="flex items-center gap-2 px-4 py-1.5 bg-slate-50 border border-slate-100 rounded-xl hidden sm:flex">
-                               <MapPinIcon className="w-3 h-3 text-indigo-600" />
-                               <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest truncate max-w-[120px]">
-                                 {selectedEventIds.length > 1 ? 'Multi-Site' : (events.find(e => e.id === selectedEventIds[0])?.address || 'Standard')}
-                               </span>
-                            </div>
-                        </div>
-                      </div>
-
-                      {/* Performance Grid */}
-                      <div className="mb-6 shrink-0">
-                        <AnalyticsPanel
-                          totalScans={myScansCount}
-                          verifiedCount={verifiedCount}
-                          duplicateCount={duplicateCount}
-                          invalidCount={invalidCount}
-                          compact
+                {/* Left Area: Live Scanner Hub */}
+                <div className="flex-1 flex flex-col gap-[clamp(1rem,2vw,1.5rem)] h-full lg:overflow-hidden">
+                  
+                  {/* Scanner Frame */}
+                  <div className="w-full flex-1 bg-white border border-gray-200 rounded-[clamp(1.5rem,3vw,2.5rem)] shadow-lg relative overflow-hidden flex flex-col min-h-[clamp(300px,60vh,800px)]">
+                    {showScanner ? (
+                      <div className="flex-1 w-full h-full relative">
+                        <QRScanner
+                          inline
+                          onScan={handleScan}
+                          onClose={() => setShowScanner(false)}
                         />
                       </div>
-
-                      <div className="grid grid-cols-2 gap-4 mb-6 shrink-0">
-                         <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 group hover:border-indigo-500/30 transition-all shadow-sm">
-                              <div className="flex items-center justify-between mb-3">
-                                <div className="p-2 bg-indigo-500/10 rounded-xl">
-                                  <UsersIcon className={`w-4 h-4 text-indigo-600`}/>
-                                </div>
-                                <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Live</span>
-                              </div>
-                              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Pop</p>
-                              <p className="text-2xl font-black text-slate-900 leading-none tabular-nums">{totalEventParticipants}</p>
-                         </div>
-                         <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 group hover:border-purple-500/30 transition-all shadow-sm">
-                              <div className="flex items-center justify-between mb-3">
-                                <div className="p-2 bg-purple-500/10 rounded-xl">
-                                  <ActivityIcon className="w-4 h-4 text-purple-600"/>
-                                </div>
-                                <span className="text-[9px] font-black text-slate-400 uppercase tracking-widest">Rate</span>
-                              </div>
-                              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Eff</p>
-                              <p className="text-2xl font-black text-slate-900 leading-none tabular-nums text-purple-600">{Math.round((verifiedCount / (approvedCount || 1)) * 100)}%</p>
-                         </div>
+                    ) : (
+                      <div className="flex-1 flex flex-col items-center justify-center p-[clamp(2rem,5vw,4rem)] text-center bg-gray-50/50">
+                        <div className="w-[clamp(5rem,10vw,8rem)] h-[clamp(5rem,10vw,8rem)] bg-blue-100 rounded-full flex items-center justify-center mb-8 relative shadow-inner">
+                          <div className="absolute inset-0 bg-blue-500/10 rounded-full animate-ping opacity-25" />
+                          <ScanIcon className="w-[clamp(2.5rem,5vw,4rem)] h-[clamp(2.5rem,5vw,4rem)] text-blue-600 relative z-10" />
+                        </div>
+                        <h3 className="text-[clamp(1.5rem,3vw,2rem)] font-bold text-gray-900 mb-3 tracking-tight">Scanner Offline</h3>
+                        <p className="text-gray-500 font-medium text-[clamp(0.875rem,1.5vw,1rem)] mb-10 max-w-sm">Ready to scan tickets. Click below to activate the camera.</p>
+                        <button
+                          onClick={handleToggleScanner}
+                          className="px-[clamp(2rem,4vw,3rem)] py-[clamp(1rem,2vw,1.5rem)] bg-gray-900 text-white rounded-2xl font-bold uppercase tracking-wider text-[clamp(0.75rem,1.5vw,0.875rem)] shadow-lg hover:bg-blue-600 active:scale-95 transition-all"
+                        >
+                          Start Camera
+                        </button>
                       </div>
+                    )}
+                  </div>
 
-                      {/* Override Entry Terminal */}
-                      <div className="bg-slate-50 rounded-[2rem] p-5 mb-6 shrink-0 border border-slate-200 relative overflow-hidden group/manual shadow-sm">
-                         <div className="absolute top-0 right-0 w-32 h-32 bg-indigo-600/5 rounded-full blur-3xl -mr-16 -mt-16" />
-                         <p className="text-[10px] font-bold text-slate-400 uppercase tracking-[0.3em] mb-4 flex items-center gap-2">
-                           <ScanIcon className="w-3 h-3 text-indigo-600" /> Override Entry Terminal
-                         </p>
-                         <form onSubmit={handleManualSubmit} className="relative flex items-center gap-3">
-                            <input
-                             type="text"
-                             value={manualCode}
-                             onChange={(e) => setManualCode(e.target.value)}
-                             placeholder="Code..."
-                             className="flex-1 bg-white border border-slate-200 rounded-xl px-4 py-3 text-sm font-black uppercase tracking-wider focus:border-indigo-500 outline-none transition-all placeholder:text-slate-400 text-slate-900 min-w-0"
-                            />
-                            <button 
-                             type="submit"
-                             disabled={!manualCode.trim() || isProcessingManual}
-                             className="shrink-0 w-12 h-12 bg-indigo-600 rounded-xl text-white font-bold flex items-center justify-center hover:bg-indigo-500 active:scale-90 transition-all disabled:opacity-30 shadow-lg shadow-indigo-600/20"
-                            >
-                             {isProcessingManual ? <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" /> : <ShieldIcon className="w-5 h-5" />}
-                            </button>
-                         </form>
+                  {/* Manual Patch Form */}
+                  <div className="bg-gray-900 border border-gray-800 rounded-[clamp(1.5rem,3vw,2.5rem)] p-[clamp(1.5rem,3vw,2.5rem)] shadow-lg w-full shrink-0 relative overflow-hidden">
+                    <div className="absolute top-0 right-0 w-64 h-64 bg-blue-500/10 rounded-full blur-[80px] -mr-32 -mt-32 pointer-events-none" />
+                    <div className="relative z-10 flex flex-col sm:flex-row items-center gap-[clamp(1rem,3vw,2rem)]">
+                      <div className="shrink-0 flex items-center gap-4 w-full sm:w-auto">
+                        <div className="w-12 h-12 bg-white/10 rounded-xl flex items-center justify-center border border-white/10">
+                          <ShieldIcon className="w-6 h-6 text-blue-400" />
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-semibold text-blue-400 uppercase tracking-widest mb-0.5">Manual Entry</p>
+                          <p className="text-white font-bold text-base tracking-tight">Verify ID</p>
+                        </div>
                       </div>
-
-                      {/* Live Event Stream */}
-                      <div className="flex-1 flex flex-col min-h-0">
-                         <div className="flex items-center justify-between mb-4 shrink-0 px-1">
-                            <div className="flex items-center gap-2">
-                              <div className="w-1.5 h-1.5 bg-indigo-600 rounded-full animate-pulse" />
-                              <span className="text-[10px] font-black text-slate-400 uppercase tracking-[0.4em]">Log Stream</span>
-                            </div>
-                         </div>
-                         
-                         <div className="flex-1 space-y-3 px-1 pb-4">
-                           {scanHistory.length === 0 ? (
-                             <div className="h-full flex flex-col items-center justify-center text-slate-400 bg-slate-50/50 rounded-2xl border border-dashed border-slate-200 min-h-[140px]">
-                               <p className="text-[9px] font-black uppercase tracking-[0.3em] text-center text-slate-400 leading-relaxed">No Recent Signal Activity</p>
-                             </div>
-                           ) : (
-                             scanHistory.slice(0, 3).map((log, idx) => (
-                               <motion.div 
-                                 key={idx}
-                                 initial={{ opacity: 0, x: -10 }}
-                                 animate={{ opacity: 1, x: 0 }}
-                                 className="flex items-center justify-between p-3.5 bg-white border border-slate-100 rounded-2xl hover:border-indigo-200 hover:shadow-sm transition-all group"
-                               >
-                                 <div className="flex items-center gap-3 min-w-0">
-                                   <div className={`w-9 h-9 shrink-0 rounded-lg flex items-center justify-center transition-colors ${
-                                     log.status === 'verified' ? 'bg-emerald-50 text-emerald-600' : 
-                                     log.status === 'duplicate' ? 'bg-amber-50 text-amber-600' : 'bg-red-50 text-red-600'
-                                   }`}>
-                                      <UserIcon className="w-4 h-4" />
-                                   </div>
-                                   <div className="min-w-0">
-                                      <p className="text-sm font-black text-slate-900 truncate">{log.participant.name}</p>
-                                      <div className="flex items-center gap-2 mt-0.5">
-                                        <span className="text-[9px] font-black text-indigo-600/60 uppercase tracking-widest truncate max-w-[80px]">{log.participant.qrCode}</span>
-                                        <span className="text-[9px] font-bold text-slate-400 uppercase tracking-widest">{log.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                                      </div>
-                                   </div>
-                                 </div>
-                                 <div className="shrink-0 ml-3">
-                                    <div className={`text-[8px] font-black uppercase tracking-[0.1em] px-2 py-1 rounded-lg border ${
-                                      log.status === 'verified' ? 'text-emerald-600 bg-emerald-50 border-emerald-100' : 
-                                      log.status === 'duplicate' ? 'text-amber-600 bg-amber-50 border-amber-100' : 'text-red-600 bg-red-50 border-red-100'
-                                    }`}>
-                                      {log.status}
-                                    </div>
-                                 </div>
-                               </motion.div>
-                             ))
-                           )}
-                         </div>
-                      </div>
+                      <form onSubmit={handleManualSubmit} className="flex-1 w-full flex items-center gap-3">
+                        <input
+                          type="text"
+                          value={manualCode}
+                          onChange={(e) => setManualCode(e.target.value)}
+                          placeholder="Enter Ticket ID..."
+                          className="flex-1 w-full bg-white/5 border border-white/10 rounded-xl px-6 py-4 text-sm font-semibold text-white focus:bg-white/10 focus:border-blue-500 outline-none transition-all placeholder:text-white/30 tracking-wider"
+                        />
+                        <button
+                          type="submit"
+                          disabled={!manualCode.trim() || isProcessingManual}
+                          className="w-14 h-14 bg-blue-600 text-white rounded-xl flex items-center justify-center hover:bg-blue-500 transition-all disabled:opacity-30 shadow-lg shrink-0"
+                        >
+                          {isProcessingManual ? <div className="w-6 h-6 border-4 border-white/30 border-t-white rounded-full animate-spin" /> : <ArrowRightIcon className="w-6 h-6" />}
+                        </button>
+                      </form>
                     </div>
                   </div>
+                </div>
+
+                {/* Right Area: Control Center Sidebar */}
+                <div className={`w-full md:w-[clamp(300px,30vw,400px)] flex-col gap-[clamp(1rem,2vw,1.5rem)] shrink-0 h-full ${showMobileMenu ? 'fixed inset-0 z-[200] bg-gray-50 p-[clamp(1rem,4vw,2rem)] flex' : 'hidden md:flex'}`}>
+                  {/* Mobile Menu Close Button */}
+                  {showMobileMenu && (
+                    <div className="flex items-center justify-between pb-4 md:hidden shrink-0">
+                      <h2 className="text-[clamp(1.25rem,3vw,1.5rem)] font-bold tracking-tight text-gray-900">Control Center</h2>
+                      <button onClick={() => setShowMobileMenu(false)} className="p-3 bg-white border border-gray-200 rounded-xl hover:bg-gray-50">
+                        <XIcon className="w-6 h-6 text-gray-500" />
+                      </button>
+                    </div>
+                  )}
+                  {/* Live Activity Stream */}
+                  <div className="flex-1 w-full bg-white border border-gray-200 rounded-[clamp(1.5rem,3vw,2.5rem)] shadow-lg flex flex-col overflow-hidden relative">
+                    <div className="p-6 border-b border-gray-100 flex items-center justify-between bg-gray-50/50 shrink-0">
+                      <div className="flex items-center gap-3">
+                        <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
+                        <h3 className="text-sm font-bold text-gray-900 tracking-tight">Recent Scans</h3>
+                      </div>
+                      <div className="text-xs font-medium text-gray-500 bg-white px-3 py-1.5 rounded-lg border border-gray-100 shadow-sm hidden md:block">
+                        {currentTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                      </div>
+                    </div>
+
+                    <div className="flex-1 p-4 md:p-6 space-y-3 overflow-y-auto no-scrollbar">
+                      {scanHistory.length === 0 ? (
+                        <div className="h-full flex flex-col items-center justify-center text-center p-8 bg-gray-50/50 rounded-2xl border border-dashed border-gray-200">
+                          <div className="w-12 h-12 bg-white rounded-xl flex items-center justify-center mb-4 shadow-sm border border-gray-100">
+                            <ActivityIcon className="w-6 h-6 text-gray-400" />
+                          </div>
+                          <p className="text-sm font-semibold text-gray-600 mb-1">No Scans Yet</p>
+                          <p className="text-xs font-medium text-gray-500">Scan tickets to see history...</p>
+                        </div>
+                      ) : (
+                        scanHistory.map((log, idx) => (
+                          <motion.div
+                            key={`${log.participant.id}-${idx}`}
+                            initial={{ opacity: 0, x: 20 }}
+                            animate={{ opacity: 1, x: 0 }}
+                            className="p-4 md:p-5 bg-white border border-gray-100 rounded-2xl hover:border-blue-200 transition-all shadow-sm flex items-center gap-4"
+                          >
+                            <div className={`w-10 h-10 md:w-12 md:h-12 rounded-xl flex items-center justify-center shrink-0 ${log.status === 'verified' ? 'bg-green-50 text-green-600' : 'bg-amber-50 text-amber-600'}`}>
+                              <UserIcon className="w-5 h-5 md:w-6 md:h-6" />
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <p className="text-sm md:text-base font-bold text-gray-900 truncate tracking-tight">{log.participant.name}</p>
+                              <div className="flex items-center gap-2 mt-0.5">
+                                <span className="text-[10px] font-bold text-blue-500/70 uppercase tracking-widest">{log.participant.qrCode}</span>
+                                <span className="w-1 h-1 rounded-full bg-gray-300" />
+                                <span className="text-[10px] font-semibold text-gray-400">{log.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                              </div>
+                            </div>
+                          </motion.div>
+                        ))
+                      )}
+                    </div>
+
+                    {/* Sticky Quick Summary Bottom */}
+                    <div className="p-6 bg-gray-50/80 backdrop-blur-md border-t border-gray-100 flex items-center justify-between shrink-0">
+                      <div>
+                        <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-0.5">Completion</p>
+                        <p className="text-xl font-bold text-gray-900 tabular-nums">{Math.round((verifiedCount / (approvedCount || 1)) * 100)}%</p>
+                      </div>
+                      <button
+                        onClick={() => setShowStats(true)}
+                        className="px-6 py-3 bg-gray-900 text-white rounded-xl text-xs font-bold uppercase tracking-wider shadow-sm hover:bg-blue-600 transition-all active:scale-95"
+                      >
+                        View Report
+                      </button>
+                    </div>
+                  </div>
+                </div>
               </div>
             )}
           </div>
@@ -731,66 +660,65 @@ export function VerifierDashboard({
       {/* Stats Overlay Modal */}
       <AnimatePresence>
         {showStats && (
-          <motion.div 
+          <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             className="fixed inset-0 z-[150] bg-slate-900/40 backdrop-blur-md flex items-center justify-center p-4 md:p-10"
             onClick={() => setShowStats(false)}
           >
-            <motion.div 
+            <motion.div
               initial={{ y: 20, opacity: 0, scale: 0.95 }}
               animate={{ y: 0, opacity: 1, scale: 1 }}
               exit={{ y: 20, opacity: 0, scale: 0.95 }}
-              className="max-w-4xl w-full bg-white rounded-[2rem] p-8 md:p-12 relative overflow-hidden shadow-2xl"
+              className="w-full max-w-5xl bg-white rounded-[2rem] p-6 md:p-12 relative overflow-y-auto max-h-[90vh] shadow-2xl no-scrollbar"
               onClick={e => e.stopPropagation()}
             >
               <div className="absolute top-0 right-0 w-[400px] h-[400px] bg-gradient-to-br from-indigo-500/10 to-purple-500/10 rounded-full blur-[80px] -mr-32 -mt-32" />
-              
-              <div className="relative z-10 flex items-center justify-between mb-10">
+
+              <div className="relative z-10 flex items-center justify-between mb-8">
                 <div>
-                  <h2 className="text-3xl md:text-4xl font-black uppercase tracking-tight mb-1 text-slate-900">Verifier <span className="text-transparent bg-clip-text bg-gradient-to-r from-indigo-600 to-purple-600">Report</span></h2>
-                  <p className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Detailed Scanning Statistics</p>
+                  <h2 className="text-3xl font-bold tracking-tight mb-1 text-gray-900">Scan Report</h2>
+                  <p className="text-sm font-medium text-gray-500">Detailed scanning statistics for this event</p>
                 </div>
-                <button onClick={() => setShowStats(false)} className="w-12 h-12 flex items-center justify-center bg-slate-50 hover:bg-slate-100 rounded-full transition-all group active:scale-95">
-                  <XIcon className="w-6 h-6 text-slate-500 group-hover:text-slate-900 transition-colors" />
+                <button onClick={() => setShowStats(false)} className="w-10 h-10 flex items-center justify-center bg-gray-100 hover:bg-gray-200 rounded-full transition-all group active:scale-95">
+                  <XIcon className="w-5 h-5 text-gray-500 group-hover:text-gray-900 transition-colors" />
                 </button>
               </div>
-              
-              <div className="relative z-10 grid grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6 mb-10">
+
+              <div className="relative z-10 grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 mb-10">
                 {[
-                  { label: 'Your Scans', value: myScansCount, color: 'text-indigo-600', bg: 'bg-indigo-50', border: 'border-indigo-100' },
-                  { label: 'Attending', value: totalEventParticipants, color: 'text-slate-900', bg: 'bg-slate-50', border: 'border-slate-100' },
-                  { label: 'Total Verified', value: verifiedCount, color: 'text-purple-600', bg: 'bg-purple-50', border: 'border-purple-100' },
-                  { label: 'Progress', value: `${Math.round((verifiedCount / (approvedCount || 1)) * 100)}%`, color: 'text-pink-600', bg: 'bg-pink-50', border: 'border-pink-100' }
+                  { label: 'Your Scans', value: myScansCount, color: 'text-blue-600', bg: 'bg-blue-50', border: 'border-blue-100' },
+                  { label: 'Total Att.', value: totalEventParticipants, color: 'text-gray-900', bg: 'bg-gray-50', border: 'border-gray-200' },
+                  { label: 'Verified', value: verifiedCount, color: 'text-green-600', bg: 'bg-green-50', border: 'border-green-100' },
+                  { label: 'Completion', value: `${Math.round((verifiedCount / (approvedCount || 1)) * 100)}%`, color: 'text-blue-600', bg: 'bg-blue-50', border: 'border-blue-100' },
+                  { label: 'Duplicates', value: duplicateCount, color: 'text-amber-600', bg: 'bg-amber-50', border: 'border-amber-100' },
+                  { label: 'Invalid', value: invalidCount, color: 'text-red-600', bg: 'bg-red-50', border: 'border-red-100' }
                 ].map((s, i) => (
-                  <div key={i} className={`border ${s.border} ${s.bg} p-6 rounded-[1.5rem] shadow-sm`}>
-                    <p className="text-[9px] md:text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2 line-clamp-1">{s.label}</p>
-                    <p className={`text-3xl md:text-4xl font-black tracking-tight ${s.color}`}>{s.value}</p>
+                  <div key={i} className={`border ${s.border} ${s.bg} p-6 rounded-2xl shadow-sm`}>
+                    <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2 line-clamp-1">{s.label}</p>
+                    <p className={`text-2xl md:text-3xl font-bold tracking-tight ${s.color}`}>{s.value}</p>
                   </div>
                 ))}
               </div>
 
-               <div className="relative z-10 bg-white border border-slate-100 shadow-sm p-6 md:p-8 rounded-[2rem]">
-                  <div className="flex items-center justify-between mb-6">
-                    <div className="flex items-center gap-3">
-                      <div className="w-1 h-5 bg-gradient-to-b from-indigo-500 to-purple-500 rounded-full" />
-                      <span className="text-xs font-bold text-slate-600 uppercase tracking-widest">Event Completion</span>
-                    </div>
-                    <span className="text-transparent bg-clip-text bg-gradient-to-r from-indigo-600 to-purple-600 font-black text-2xl tracking-tight">{Math.round((verifiedCount / (approvedCount || 1)) * 100)}%</span>
-                  </div>
-                  <div className="h-4 w-full bg-slate-100 rounded-full overflow-hidden border border-slate-200">
-                    <motion.div 
-                      initial={{ width: 0 }}
-                      animate={{ width: `${(verifiedCount / (approvedCount || 1)) * 100}%` }}
-                      className="h-full bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500"
-                    />
-                  </div>
-                  <div className="flex justify-between mt-4 text-[10px] font-bold uppercase tracking-widest">
-                    <span className="text-indigo-600">{verifiedCount} Verified</span>
-                    <span className="text-slate-500">{approvedCount - verifiedCount} Remaining</span>
-                  </div>
+              <div className="relative z-10 bg-white border border-gray-100 shadow-sm p-6 md:p-8 rounded-2xl">
+                <div className="flex items-center justify-between mb-6">
+                  <span className="text-sm font-bold text-gray-800 tracking-tight">Event Completion</span>
+                  <span className="text-blue-600 font-bold text-2xl tracking-tight">{Math.round((verifiedCount / (approvedCount || 1)) * 100)}%</span>
                 </div>
+                <div className="h-4 w-full bg-gray-100 rounded-full overflow-hidden border border-gray-200">
+                  <motion.div
+                    initial={{ width: 0 }}
+                    animate={{ width: `${(verifiedCount / (approvedCount || 1)) * 100}%` }}
+                    className="h-full bg-blue-600"
+                  />
+                </div>
+                <div className="flex justify-between mt-4 text-xs font-semibold tracking-wider">
+                  <span className="text-green-600">{verifiedCount} Verified</span>
+                  <span className="text-gray-500">{approvedCount - verifiedCount} Remaining</span>
+                </div>
+              </div>
             </motion.div>
           </motion.div>
         )}

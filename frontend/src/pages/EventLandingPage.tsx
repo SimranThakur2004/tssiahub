@@ -15,7 +15,6 @@ import { useAuth } from '../context/AuthContext';
 
 interface EventLandingPageProps {
   eventId: string;
-  onBack: () => void;
   onRegister: () => void;
 }
 
@@ -102,7 +101,7 @@ function NoticeBlock({ notice }: { notice: NonNullable<import('../context/AuthCo
 }
 
 // ── Main ──────────────────────────────────────────────────────────────────────
-export function EventLandingPage({ eventId, onBack, onRegister }: EventLandingPageProps) {
+export function EventLandingPage({ eventId, onRegister }: EventLandingPageProps) {
   const { events, isLoadingEvents } = useAuth();
   const event = events.find((e) => e.id === eventId);
   const [showToast, setShowToast] = useState(false);
@@ -132,7 +131,7 @@ export function EventLandingPage({ eventId, onBack, onRegister }: EventLandingPa
       <div className="min-h-[100dvh] bg-slate-950 flex items-center justify-center p-6">
         <div className="text-center">
           <h2 className="text-2xl font-black text-white mb-4">Event Not Found</h2>
-          <button onClick={onBack} className="px-6 py-3 bg-white/10 border border-white/20 text-white rounded-xl font-bold hover:bg-white/20 transition-all">Go Back</button>
+
         </div>
       </div>
     );
@@ -151,23 +150,20 @@ export function EventLandingPage({ eventId, onBack, onRegister }: EventLandingPa
 
         {/* ── Ambient glows (fixed) ── */}
         <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden">
-          <div className={`absolute top-[-15%] left-[-10%] w-[65vw] h-[65vw] ${tc.glow} rounded-full blur-[130px] opacity-70`} />
-          <div className="absolute bottom-[-20%] right-[-10%] w-[55vw] h-[55vw] bg-slate-700/20 rounded-full blur-[120px]" />
+          <div className={`absolute top-[-15%] left-[-10%] w-[65vw] h-[65vw] ${tc.glow} rounded-full opacity-30`} />
+          <div className="absolute bottom-[-20%] right-[-10%] w-[55vw] h-[55vw] bg-slate-700/10 rounded-full" />
           <div className="absolute inset-0 opacity-[0.025]" style={{ backgroundImage: 'linear-gradient(rgba(255,255,255,0.6) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,0.6) 1px,transparent 1px)', backgroundSize: '60px 60px' }} />
         </div>
 
         {/* ── HEADER ── */}
         <motion.header
           initial={{ opacity: 0, y: -16 }} animate={{ opacity: 1, y: 0 }}
-          className="sticky top-0 z-30 flex items-center justify-between px-4 py-3 sm:px-6 lg:px-10 lg:py-4 border-b border-white/5 backdrop-blur-xl bg-slate-950/70"
+          className="sticky top-0 z-30 flex items-center justify-between px-4 py-3 sm:px-6 lg:px-10 lg:py-4 border-b border-white/10 bg-slate-950"
         >
-          <button onClick={onBack} className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 text-sm font-semibold text-white/70 hover:text-white active:scale-95 transition-all">
-            <ArrowRightIcon className="w-4 h-4 rotate-180" />
-            <span className="hidden sm:inline">Back</span>
-          </button>
+
 
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-white/10 rounded-xl flex items-center justify-center shadow-lg logo-animate logo-glow cursor-pointer overflow-hidden backdrop-blur-sm border border-white/10">
+            <div className="w-10 h-10 bg-white/10 rounded-xl flex items-center justify-center shadow-lg logo-animate logo-glow cursor-pointer overflow-hidden border border-white/20">
               <img src="/pp-removebg-preview.png" alt="TSSIA Logo" className="w-full h-full object-contain p-1" />
             </div>
             <span className="text-sm font-black tracking-widest text-white uppercase hidden sm:block">TSSIA <span className="text-white/50">EVENT HUB</span></span>
@@ -180,7 +176,7 @@ export function EventLandingPage({ eventId, onBack, onRegister }: EventLandingPa
             </button>
             <a href="https://tssia.org/become-a-member" target="_blank" rel="noopener noreferrer"
               className={`px-3 py-2 rounded-xl bg-gradient-to-r ${tc.accent} text-white text-xs font-black uppercase tracking-wider hover:opacity-90 active:scale-95 transition-all shadow-lg`}>
-              Join TSSIA
+              Become Member
             </a>
           </div>
         </motion.header>
@@ -190,9 +186,9 @@ export function EventLandingPage({ eventId, onBack, onRegister }: EventLandingPa
           {/* Hero image */}
           {cfg.showImage && event.imageUrl && (
             <div className="absolute inset-0">
-              <img src={event.imageUrl} alt={event.title} className="w-full h-full object-cover opacity-25" />
-              <div className="absolute inset-0 bg-gradient-to-b from-slate-950/50 via-slate-950/30 to-slate-950" />
-              <div className="absolute inset-0 bg-gradient-to-r from-slate-950/60 to-transparent" />
+              <img src={event.imageUrl} alt={event.title} className="w-full h-full object-cover opacity-100" />
+              <div className="absolute inset-0 bg-gradient-to-b from-slate-950/40 via-transparent to-slate-950/80" />
+              <div className="absolute inset-0 bg-gradient-to-r from-slate-950/50 to-transparent" />
             </div>
           )}
 
@@ -201,7 +197,7 @@ export function EventLandingPage({ eventId, onBack, onRegister }: EventLandingPa
 
             {/* Badge */}
             <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }} className="mb-4 inline-flex">
-              <span className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border ${tc.badge} text-[10px] sm:text-xs font-black tracking-widest uppercase backdrop-blur-sm`}>
+              <span className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border ${tc.badge} text-[10px] sm:text-xs font-black tracking-widest uppercase`}>
                 <span className={`w-1.5 h-1.5 rounded-full ${tc.text.replace('text-', 'bg-')} animate-pulse`} />
                 {cfg.showMemberBlock ? 'TSSIA Members Event' : 'Open Event'}
               </span>

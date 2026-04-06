@@ -120,15 +120,15 @@ export function RegistrationSuccessPage({ onHome, eventId }: RegistrationSuccess
     <div className="min-h-screen bg-white font-sans text-[#1A1A1A] selection:bg-blue-600/10">
       {/* Background Decor */}
       <div className="fixed inset-0 z-0 pointer-events-none">
-        <div className="absolute top-0 right-0 w-full h-full bg-[radial-gradient(circle_at_80%_20%,#3B82F605_0%,transparent_50%)] blur-[120px]" />
-        <div className="absolute bottom-0 left-0 w-full h-full bg-[radial-gradient(circle_at_20%_80%,#60A5FA05_0%,transparent_50%)] blur-[120px]" />
+        <div className="absolute top-0 right-0 w-full h-full bg-[radial-gradient(circle_at_80%_20%,#3B82F605_0%,transparent_50%)]" />
+        <div className="absolute bottom-0 left-0 w-full h-full bg-[radial-gradient(circle_at_20%_80%,#60A5FA05_0%,transparent_50%)]" />
         <div className="absolute inset-0 bg-[linear-gradient(rgba(0,0,0,0.01)_1px,transparent_1px),linear-gradient(90deg,rgba(0,0,0,0.01)_1px,transparent_1px)] bg-[size:40px_40px]" />
       </div>
 
       {event?.imageUrl && (
         <div className="fixed inset-0 z-0">
-          <img src={event.imageUrl} alt={event.title} className="w-full h-full object-cover opacity-5 blur-sm" />
-          <div className="absolute inset-0 bg-white/60" />
+          <img src={event.imageUrl} alt={event.title} className="w-full h-full object-cover opacity-20" />
+          <div className="absolute inset-0 bg-white/70" />
         </div>
       )}
 
@@ -202,7 +202,7 @@ export function RegistrationSuccessPage({ onHome, eventId }: RegistrationSuccess
             >
               {/* Event Info (Large Bento) */}
               <div className="lg:col-span-8 bg-white border border-gray-100 shadow-sm rounded-2xl p-6 sm:p-10 md:p-12 relative overflow-hidden">
-                <div className="absolute bottom-0 right-0 w-64 h-64 bg-blue-50 rounded-full -mr-32 -mb-32 blur-3xl" />
+                <div className="absolute bottom-0 right-0 w-64 h-64 bg-blue-50/50 rounded-full -mr-32 -mb-32" />
                 {event ? (
                   <>
                     <div className="inline-flex items-center gap-2 px-4 py-2 bg-blue-50 border border-blue-100 text-blue-600 text-[9px] font-bold tracking-widest uppercase mb-6 sm:mb-8 rounded-full">

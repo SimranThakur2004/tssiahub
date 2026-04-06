@@ -40,14 +40,7 @@ export function VerifierLoginPage({ onBack, onSuccess }: VerifierLoginPageProps)
     try {
       const success = await login(email, password, 'verifier');
       if (success) {
-        setLoggedInEmail(email);
-        const account = verifierAccounts.find((v) => v.email === email);
-        const hasMultiple = account?.assignedEventIds && account.assignedEventIds.length > 1;
-        if (hasMultiple) {
-          setShowEventSelection(true);
-        } else {
-          onSuccess();
-        }
+        onSuccess();
       } else {
         setLoginError('Invalid credentials. Check your email and password.');
       }
@@ -57,70 +50,6 @@ export function VerifierLoginPage({ onBack, onSuccess }: VerifierLoginPageProps)
       setIsLoading(false);
     }
   };
-
-  // --- Event Selection View ---
-  if (showEventSelection) {
-    const assignedAccount = verifierAccounts.find((va) => va.email === loggedInEmail);
-    const assignedEventIds = assignedAccount?.assignedEventIds && assignedAccount.assignedEventIds.length > 0
-      ? assignedAccount.assignedEventIds
-      : assignedAccount ? [assignedAccount.assignedEventId] : [];
-    const assignedEvents = events.filter((e) => assignedEventIds.includes(e.id));
-
-    return (
-      <div className="min-h-screen bg-[#F8F9FC] flex items-center justify-center px-4 py-16">
-        <motion.div
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="w-full max-w-lg"
-        >
-          <div className="bg-white border border-gray-200 rounded-2xl p-8 shadow-sm">
-            <div className="flex items-center gap-4 mb-4">
-              <div className="w-14 h-14 bg-white rounded-2xl flex items-center justify-center shadow-bento logo-animate logo-glow cursor-pointer overflow-hidden border border-gray-100">
-                <img src="/pp-removebg-preview.png" alt="TSSIA Logo" className="w-full h-full object-contain p-1.5" />
-              </div>
-              <div>
-                <h2 className="text-xl font-black text-gray-900 tracking-tight">TSSIA <span className="text-blue-600">EVENT HUB</span></h2>
-                <p className="text-sm text-gray-500 font-medium">Select Your Event</p>
-              </div>
-            </div>
-
-            <div className="mt-6 space-y-3">
-              {assignedEvents.map((event) => (
-                <button
-                  key={event.id}
-                  onClick={() => {
-                    selectVerifierEvent(event.id);
-                    onSuccess();
-                  }}
-                  className="w-full flex items-center gap-4 p-4 bg-gray-50 border border-gray-200 hover:bg-blue-50 hover:border-blue-200 rounded-xl transition-all text-left group"
-                >
-                  <div className="w-10 h-10 bg-blue-100 rounded-lg flex items-center justify-center flex-shrink-0">
-                    <CalendarIcon className="w-5 h-5 text-blue-600" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="font-semibold text-gray-900 text-sm truncate">{event.title}</p>
-                    <div className="flex items-center gap-3 mt-0.5">
-                      <span className="text-xs text-gray-500 flex items-center gap-1">
-                        <CalendarIcon className="w-3 h-3" />
-                        {new Date(event.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
-                      </span>
-                      {event.address && (
-                        <span className="text-xs text-gray-500 flex items-center gap-1 truncate">
-                          <MapPinIcon className="w-3 h-3 flex-shrink-0" />
-                          <span className="truncate">{event.address}</span>
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                  <ArrowRightIcon className="w-4 h-4 text-gray-400 group-hover:text-blue-600 transition-colors flex-shrink-0" />
-                </button>
-              ))}
-            </div>
-          </div>
-        </motion.div>
-      </div>
-    );
-  }
 
   // --- Login View ---
   return (

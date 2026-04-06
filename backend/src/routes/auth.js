@@ -2,28 +2,9 @@ import express from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { v4 as uuidv4 } from 'uuid';
-import db from '../database/db.js';
+import db, { getAsync, runAsync } from '../database/db.js';
 
 const router = express.Router();
-
-// Helper functions
-const runAsync = (sql, params = []) => {
-  return new Promise((resolve, reject) => {
-    db.run(sql, params, function(err) {
-      if (err) reject(err);
-      else resolve(this);
-    });
-  });
-};
-
-const getAsync = (sql, params = []) => {
-  return new Promise((resolve, reject) => {
-    db.get(sql, params, (err, row) => {
-      if (err) reject(err);
-      else resolve(row);
-    });
-  });
-};
 
 const generateToken = (user) => {
   return jwt.sign(
@@ -42,7 +23,13 @@ router.post('/admin-login', async (req, res) => {
       return res.status(400).json({ error: 'Email and password are required' });
     }
 
-    const user = await getAsync('SELECT * FROM users WHERE email = ? AND role = ?', [email, 'admin']);
+    const user = await getAsync(`
+      SELECT u.*, r.name as role 
+      FROM users u 
+      JOIN roles r ON u.role_id = r.id 
+      WHERE u.email = $1 AND r.name = $2`, 
+      [email, 'admin']
+    );
 
     if (!user) {
       return res.status(401).json({ error: 'Invalid credentials' });
@@ -80,7 +67,13 @@ router.post('/verifier-login', async (req, res) => {
       return res.status(400).json({ error: 'Email and password are required' });
     }
 
-    const verifier = await getAsync('SELECT * FROM verifierAccounts WHERE email = ?', [email]);
+    const verifier = await getAsync(`
+      SELECT u.*, r.name as role 
+      FROM users u 
+      JOIN roles r ON u.role_id = r.id 
+      WHERE u.email = $1 AND r.name = $2`, 
+      [email, 'verifier']
+    );
 
     if (!verifier) {
       return res.status(401).json({ error: 'Invalid credentials' });
@@ -98,7 +91,8 @@ router.post('/verifier-login', async (req, res) => {
         email: verifier.email, 
         role: 'verifier', 
         name: verifier.name,
-        assignedEventId: verifier.assignedEventId 
+        assignedEventId: verifier.assignedEventId,
+        assignedEventIds: verifier.assignedEventIds
       },
       process.env.JWT_SECRET,
       { expiresIn: '7d' }
@@ -110,7 +104,8 @@ router.post('/verifier-login', async (req, res) => {
         email: verifier.email,
         name: verifier.name,
         role: 'verifier',
-        assignedEventId: verifier.assignedEventId
+        assignedEventId: verifier.assignedEventId,
+        assignedEventIds: verifier.assignedEventIds
       },
       token
     });

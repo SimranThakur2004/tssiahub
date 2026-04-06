@@ -1,0 +1,10 @@
+id: character
+name: character varying
+email: character varying
+password: character varying
+role_id: integer
+created_at: timestamp without time zone
+updated_at: timestamp without time zone
+assignedeventid: uuid
+assignedeventids: jsonb
+schedules: jsonb

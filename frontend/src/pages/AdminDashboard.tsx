@@ -18,11 +18,7 @@ import {
   SearchIcon,
   CheckCircleIcon,
   XCircleIcon,
-  SettingsIcon,
-  LayoutTemplateIcon,
-  FormInputIcon,
   TicketIcon,
-  GripVerticalIcon,
   UploadIcon,
   DownloadIcon,
   PaletteIcon,
@@ -33,14 +29,9 @@ import {
   MailIcon,
   LockIcon,
   AlertTriangleIcon,
-  InfoIcon,
   ClockIcon,
   StarIcon,
   PhoneIcon,
-  BellIcon,
-  HeartIcon,
-  ZapIcon,
-  BookOpenIcon,
   GlobeIcon,
   FileTextIcon,
   EyeIcon,
@@ -52,79 +43,13 @@ import {
   useAuth,
   Event,
   Participant,
-  CustomField,
-  SuccessPageConfig,
-  SuccessPageNote,
   VerifierAccount,
-  LandingPageConfig,
 } from "../context/AuthContext";
 import { CreateEventPage } from "./CreateEventPage";
 // xlsx is imported at the top
 interface AdminDashboardProps {
   onLogout: () => void;
 }
-const AVAILABLE_ICONS = [
-  {
-    name: "AlertTriangle",
-    icon: AlertTriangleIcon,
-  },
-  {
-    name: "Info",
-    icon: InfoIcon,
-  },
-  {
-    name: "Clock",
-    icon: ClockIcon,
-  },
-  {
-    name: "MapPin",
-    icon: MapPinIcon,
-  },
-  {
-    name: "Star",
-    icon: StarIcon,
-  },
-  {
-    name: "Shield",
-    icon: ShieldIcon,
-  },
-  {
-    name: "Calendar",
-    icon: CalendarIcon,
-  },
-  {
-    name: "Phone",
-    icon: PhoneIcon,
-  },
-  {
-    name: "Mail",
-    icon: MailIcon,
-  },
-  {
-    name: "Bell",
-    icon: BellIcon,
-  },
-  {
-    name: "Heart",
-    icon: HeartIcon,
-  },
-  {
-    name: "Zap",
-    icon: ZapIcon,
-  },
-  {
-    name: "BookOpen",
-    icon: BookOpenIcon,
-  },
-  {
-    name: "Globe",
-    icon: GlobeIcon,
-  },
-  {
-    name: "CheckCircle",
-    icon: CheckCircleIcon,
-  },
-];
 
 // ReadMore component for descriptions
 function ReadMoreText({
@@ -171,6 +96,8 @@ export function AdminDashboard({ onLogout }: AdminDashboardProps) {
     updateVerifierAccount,
     removeVerifierAccount,
     updateParticipant,
+    fetchParticipants,
+    stats,
     isLoadingEvents,
   } = useAuth();
   const [activeTab, setActiveTab] = useState<
@@ -179,36 +106,25 @@ export function AdminDashboard({ onLogout }: AdminDashboardProps) {
   const [editingEvent, setEditingEvent] = useState<Event | null>(null);
   const [selectedEventFilter, setSelectedEventFilter] = useState<string>("all");
   const [searchTerm, setSearchTerm] = useState("");
+  const [eventSearchTerm, setEventSearchTerm] = useState("");
   const [showAddUserModal, setShowAddUserModal] = useState(false);
   const [selectedParticipant, setSelectedParticipant] =
     useState<Participant | null>(null);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
+
+  useEffect(() => {
+    if (activeTab === "participants") {
+      fetchParticipants(selectedEventFilter, searchTerm);
+    }
+  }, [selectedEventFilter, searchTerm, activeTab]);
+
   const handleLogout = () => {
     logout();
     onLogout();
   };
-  const totalParticipants = events.reduce(
-    (sum, e) => sum + e.participantCount,
-    0,
-  );
-  const filteredParticipants = participants
-    .filter(
-      (p) => selectedEventFilter === "all" || p.eventId === selectedEventFilter,
-    )
-    .filter((p) => {
-      if (!searchTerm) return true;
-      const term = searchTerm.toLowerCase();
-      return (
-        p.name.toLowerCase().includes(term) ||
-        p.email.toLowerCase().includes(term) ||
-        p.phone.includes(term) ||
-        p.organization?.toLowerCase().includes(term) ||
-        p.designation?.toLowerCase().includes(term) ||
-        p.gstNumber?.toLowerCase().includes(term) ||
-        p.tssiaMembershipNumber?.toLowerCase().includes(term)
-      );
-    });
+  const totalParticipants = stats.totalParticipants;
+  const filteredParticipants = participants;
   if (isLoadingEvents) {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
@@ -403,6 +319,18 @@ export function AdminDashboard({ onLogout }: AdminDashboardProps) {
                 Register Participant
               </button>
             )}
+            {activeTab === "events" && (
+              <button
+                onClick={() => {
+                  setActiveTab("participants");
+                  setShowAddUserModal(true);
+                }}
+                className="flex items-center justify-center w-full md:w-auto gap-2 px-5 py-2.5 bg-emerald-600 text-white text-sm font-bold rounded-xl hover:bg-emerald-700 transition-all active:scale-95 shadow-sm"
+              >
+                <UserPlusIcon className="w-4 h-4" />
+                Register Participant
+              </button>
+            )}
 
             {/* Mobile Logout Removed from header since it is in drawer now */}
           </div>
@@ -473,6 +401,8 @@ export function AdminDashboard({ onLogout }: AdminDashboardProps) {
             {activeTab === "events" && (
               <EventsTab
                 events={events}
+                searchTerm={eventSearchTerm}
+                setSearchTerm={setEventSearchTerm}
                 onEditEvent={(event) => {
                   setEditingEvent(event);
                   setActiveTab("event-builder");
@@ -495,6 +425,7 @@ export function AdminDashboard({ onLogout }: AdminDashboardProps) {
                 }
                 deleteParticipant={deleteParticipant}
                 onViewDetails={(p) => setSelectedParticipant(p)}
+                setShowAddUserModal={setShowAddUserModal}
               />
             )}
             {activeTab === "verifiers" && (
@@ -510,7 +441,7 @@ export function AdminDashboard({ onLogout }: AdminDashboardProps) {
               <TicketDesigner events={events} participants={participants} />
             )}
             {activeTab === "reports" && (
-              <ReportsTab events={events} participants={participants} />
+              <ReportsTab events={events} participants={participants} activeTab={activeTab} />
             )}
             {activeTab === "event-builder" && (
               <div className="-m-4 md:-m-8">
@@ -527,8 +458,8 @@ export function AdminDashboard({ onLogout }: AdminDashboardProps) {
         <AddUserModal
           events={events}
           onClose={() => setShowAddUserModal(false)}
-          onSave={(data) => {
-            addParticipantByAdmin(data);
+          onSave={(eventId, formData) => {
+            addParticipantByAdmin(eventId, formData);
             setShowAddUserModal(false);
           }}
         />
@@ -546,21 +477,50 @@ export function AdminDashboard({ onLogout }: AdminDashboardProps) {
 
 function EventsTab({
   events,
+  searchTerm,
+  setSearchTerm,
   onEditEvent,
   onDeleteEvent,
 }: {
   events: Event[];
+  searchTerm: string;
+  setSearchTerm: (v: string) => void;
   onEditEvent: (event: Event) => void;
   onDeleteEvent: (id: string) => void;
 }) {
+  const filteredEvents = events
+    .filter((e) => !e.isDeleted)
+    .filter((e) => {
+      if (!searchTerm) return true;
+      const term = searchTerm.toLowerCase();
+      return (
+        e.title.toLowerCase().includes(term) ||
+        e.description.toLowerCase().includes(term) ||
+        e.address.toLowerCase().includes(term)
+      );
+    });
+
   return (
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       className="space-y-6"
     >
+      <div className="flex flex-col md:flex-row gap-4 mb-6">
+        <div className="relative flex-1 group">
+          <SearchIcon className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 group-focus-within:text-blue-500 transition-colors" />
+          <input
+            type="text"
+            placeholder="Search events by title, description, or location..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            className="w-full bg-white border border-gray-200 rounded-xl pl-10 pr-4 py-2.5 text-gray-900 text-sm font-medium focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 shadow-sm"
+          />
+        </div>
+      </div>
+
       <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-5">
-        {events.filter(e => !e.isDeleted).map((event) => (
+        {filteredEvents.map((event) => (
           <motion.div
             key={event.id}
             layout
@@ -637,12 +597,12 @@ function EventsTab({
         ))}
       </div>
 
-      {events.filter(e => !e.isDeleted).length === 0 && (
+      {filteredEvents.length === 0 && (
         <div className="text-center py-20 bg-white border border-gray-200 rounded-2xl border-dashed">
           <CalendarIcon className="w-12 h-12 text-gray-300 mx-auto mb-4" />
           <p className="text-gray-500 font-bold text-lg">No events found</p>
           <p className="text-gray-400 font-medium text-sm mt-1">
-            Create your first event to get started
+            {searchTerm ? "Try adjusting your search terms" : "Create your first event to get started"}
           </p>
         </div>
       )}
@@ -662,6 +622,7 @@ function ParticipantsTab({
   cancelRegistration,
   deleteParticipant,
   onViewDetails,
+  setShowAddUserModal,
 }: {
   events: Event[];
   participants: Participant[];
@@ -674,7 +635,22 @@ function ParticipantsTab({
   cancelRegistration: (id: string) => void;
   deleteParticipant: (id: string) => void;
   onViewDetails: (p: Participant) => void;
+  setShowAddUserModal: (v: boolean) => void;
 }) {
+  const { fetchParticipants } = useAuth();
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 10;
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [selectedEventFilter, searchTerm]);
+
+  const totalPages = Math.ceil(participants.length / pageSize);
+  const currentParticipants = participants.slice(
+    (currentPage - 1) * pageSize,
+    currentPage * pageSize,
+  );
+
   return (
     <motion.div
       initial={{ opacity: 0 }}
@@ -685,7 +661,10 @@ function ParticipantsTab({
         <div className="flex items-center gap-4 flex-1">
           <select
             value={selectedEventFilter}
-            onChange={(e) => setSelectedEventFilter(e.target.value)}
+            onChange={(e) => {
+              setSelectedEventFilter(e.target.value);
+              fetchParticipants(e.target.value, searchTerm);
+            }}
             className="bg-white border border-gray-200 rounded-xl px-4 py-2.5 text-gray-900 text-sm font-semibold focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 w-full md:w-auto shadow-sm"
           >
             <option value="all">All Events</option>
@@ -715,6 +694,15 @@ function ParticipantsTab({
             className="w-full bg-white border border-gray-200 rounded-xl pl-10 pr-4 py-2.5 text-gray-900 text-sm font-medium focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 shadow-sm"
           />
         </div>
+        <div className="flex gap-2">
+          <button
+            onClick={() => setShowAddUserModal(true)}
+            className="flex items-center gap-2 px-5 py-2.5 bg-blue-600 text-white text-sm font-bold rounded-xl hover:bg-blue-700 transition-all active:scale-95 shadow-lg shadow-blue-600/20"
+          >
+            <UserPlusIcon className="w-4 h-4" /> 
+            <span className="hidden sm:inline">Register Participant</span>
+          </button>
+        </div>
       </div>
 
       <div className="bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-sm">
@@ -737,7 +725,7 @@ function ParticipantsTab({
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
-              {participants.map((participant) => (
+              {currentParticipants.map((participant) => (
                 <tr
                   key={participant.id}
                   className="hover:bg-gray-50/50 transition-colors"
@@ -866,6 +854,54 @@ function ParticipantsTab({
             </tbody>
           </table>
         </div>
+
+        {/* Pagination Controls */}
+        {participants.length > 0 && (
+          <div className="px-6 py-4 bg-gray-50 border-t border-gray-100 flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div className="text-[11px] font-bold text-gray-400 uppercase tracking-widest text-center sm:text-left">
+              Showing {(currentPage - 1) * pageSize + 1} to {Math.min(currentPage * pageSize, participants.length)} of {participants.length} participants
+            </div>
+            
+            {totalPages > 1 && (
+              <div className="flex items-center gap-2">
+                <button
+                  disabled={currentPage === 1}
+                  onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
+                  className="px-3 py-1.5 bg-white border border-gray-200 rounded-lg text-[10px] font-black uppercase tracking-widest text-gray-600 hover:bg-gray-50 disabled:opacity-50 transition-all shadow-sm"
+                >
+                  Previous
+                </button>
+                <div className="flex items-center gap-1 mx-2">
+                  {Array.from({ length: totalPages }).map((_, i) => {
+                    const page = i + 1;
+                    if (page === 1 || page === totalPages || (page >= currentPage - 1 && page <= currentPage + 1)) {
+                      return (
+                        <button
+                          key={page}
+                          onClick={() => setCurrentPage(page)}
+                          className={`w-8 h-8 rounded-lg text-[10px] font-black transition-all ${currentPage === page ? "bg-blue-600 text-white shadow-md shadow-blue-600/20" : "bg-white border border-gray-200 text-gray-600 hover:bg-gray-50"}`}
+                        >
+                          {page}
+                        </button>
+                      );
+                    }
+                    if (page === currentPage - 2 || page === currentPage + 2) {
+                      return <span key={page} className="text-gray-400 text-xs">...</span>;
+                    }
+                    return null;
+                  })}
+                </div>
+                <button
+                  disabled={currentPage === totalPages}
+                  onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
+                  className="px-3 py-1.5 bg-white border border-gray-200 rounded-lg text-[10px] font-black uppercase tracking-widest text-gray-600 hover:bg-gray-50 disabled:opacity-50 transition-all shadow-sm"
+                >
+                  Next
+                </button>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </motion.div>
   );
@@ -878,7 +914,7 @@ function AddUserModal({
 }: {
   events: Event[];
   onClose: () => void;
-  onSave: (data: any) => void;
+  onSave: (eventId: string, formData: any) => void;
 }) {
   const [selectedEventId, setSelectedEventId] = useState(events[0]?.id || "");
   const event = events.find((e) => e.id === selectedEventId);
@@ -906,34 +942,7 @@ function AddUserModal({
   };
   const handleSubmit = () => {
     if (!validate()) return;
-    const standardFields = [
-      "name",
-      "email",
-      "phone",
-      "designation",
-      "organization",
-      "gstNumber",
-      "tssiaMembershipNumber",
-    ];
-
-    const standardData: any = {};
-    const customData: any = {};
-    Object.entries(formData).forEach(([key, value]) => {
-      if (standardFields.includes(key)) standardData[key] = value;
-      else customData[key] = value;
-    });
-    onSave({
-      eventId: selectedEventId,
-      name: standardData.name || "Unknown",
-      email: standardData.email || "no-email@example.com",
-      phone: standardData.phone || "",
-      designation: standardData.designation,
-      organization: standardData.organization,
-      gstNumber: standardData.gstNumber,
-      tssiaMembershipNumber: standardData.tssiaMembershipNumber,
-      customData: Object.keys(customData).length > 0 ? customData : undefined,
-      role: "participant",
-    });
+    onSave(selectedEventId, formData);
   };
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -1847,12 +1856,14 @@ interface TicketDesign {
   elements: {
     sponsorImage: TicketElement;
     sponsorName: TicketElement;
-    participantName: TicketElement;
-    qrCode: TicketElement;
     eventName: TicketElement;
     eventDate: TicketElement;
     eventVenue: TicketElement;
+    participantName: TicketElement;
+    designation: TicketElement;
+    organization: TicketElement;
     ticketId: TicketElement;
+    qrCode: TicketElement;
   };
 }
 function TicketDesigner({
@@ -1869,7 +1880,17 @@ function TicketDesigner({
   const [selectedEventId, setSelectedEventId] = useState<string>(
     events[0]?.id || "",
   );
+
+  useEffect(() => {
+    if (!selectedEventId && events.length > 0) {
+      setSelectedEventId(events[0].id);
+    }
+  }, [events]);
+
   const [searchTerm, setSearchTerm] = useState("");
+  const [ticketStatusFilter, setTicketStatusFilter] = useState<"approved" | "all">(
+    "approved",
+  );
   const [isGenerating, setIsGenerating] = useState(false);
   const [generationProgress, setGenerationProgress] = useState({
     current: 0,
@@ -1931,10 +1952,26 @@ function TicketDesigner({
         color: "#2563eb",
         fontWeight: "bold",
       },
+      designation: {
+        enabled: false,
+        x: 50,
+        y: 60,
+        fontSize: 18,
+        color: "#4b5563",
+        fontWeight: "normal",
+      },
+      organization: {
+        enabled: false,
+        x: 50,
+        y: 65,
+        fontSize: 18,
+        color: "#4b5563",
+        fontWeight: "normal",
+      },
       ticketId: {
         enabled: true,
         x: 50,
-        y: 63,
+        y: 72,
         fontSize: 12,
         color: "#9ca3af",
         fontWeight: "normal",
@@ -2083,9 +2120,13 @@ function TicketDesigner({
     e.preventDefault();
   };
   const event = events.find((e) => e.id === selectedEventId);
+  const currentEventParticipants = participants.filter((p) => p.eventId === selectedEventId);
   const approvedParticipants = participants.filter(
     (p) => p.eventId === selectedEventId && p.approvalStatus === "approved",
   );
+  const displayedParticipants = ticketStatusFilter === "all" 
+    ? currentEventParticipants 
+    : approvedParticipants;
   const handleBgUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
@@ -2139,6 +2180,8 @@ function TicketDesigner({
     participant: {
       name: string;
       qrCode: string;
+      designation?: string;
+      organization?: string;
     },
     currentEvent: Event,
   ): Promise<void> => {
@@ -2195,6 +2238,12 @@ function TicketDesigner({
         );
         drawText(design.elements.eventVenue, currentEvent.address);
         drawText(design.elements.participantName, participant.name);
+        if (design.elements.designation?.enabled && participant.designation) {
+          drawText(design.elements.designation, participant.designation);
+        }
+        if (design.elements.organization?.enabled && participant.organization) {
+          drawText(design.elements.organization, participant.organization);
+        }
         drawText(design.elements.ticketId, participant.qrCode);
         if (design.elements.sponsorName.enabled) {
           drawText(
@@ -2310,25 +2359,27 @@ function TicketDesigner({
     const mockParticipant = approvedParticipants[0] || {
       name: "John Doe",
       qrCode: "TSSIA-DEMO-0001",
+      designation: "Manager",
+      organization: "TSSIA Industries",
     };
     renderTicketOnCanvas(canvas, mockParticipant, event);
   }, [design, event, approvedParticipants]);
   // Generate PDF with all tickets
   const handleDownloadAll = async () => {
-    if (!event || approvedParticipants.length === 0) {
-      alert("No approved participants for this event.");
+    if (!event || displayedParticipants.length === 0) {
+      alert("No participants found to generate tickets for.");
       return;
     }
     if (
       !confirm(
-        `Generate and download ${approvedParticipants.length} ticket(s) as PDF?`,
+        `Generate and download ${displayedParticipants.length} ticket(s) as PDF?`,
       )
     )
       return;
     setIsGenerating(true);
     setGenerationProgress({
       current: 0,
-      total: approvedParticipants.length,
+      total: displayedParticipants.length,
     });
     try {
       // Dynamically import jspdf
@@ -2349,11 +2400,11 @@ function TicketDesigner({
       const offscreenCanvas = document.createElement("canvas");
       offscreenCanvas.width = 800;
       offscreenCanvas.height = 1200;
-      for (let i = 0; i < approvedParticipants.length; i++) {
-        const participant = approvedParticipants[i];
+      for (let i = 0; i < displayedParticipants.length; i++) {
+        const participant = displayedParticipants[i];
         setGenerationProgress({
           current: i + 1,
-          total: approvedParticipants.length,
+          total: displayedParticipants.length,
         });
 
         try {
@@ -2426,7 +2477,7 @@ function TicketDesigner({
     }
   };
 
-  const filteredParticipants = approvedParticipants.filter((p) => {
+  const filteredParticipants = displayedParticipants.filter((p) => {
     if (!searchTerm) return true;
     const term = searchTerm.toLowerCase();
     return (
@@ -2476,8 +2527,16 @@ function TicketDesigner({
               </select>
             </div>
             {activeSubTab === "management" && (
-              <div className="flex-1 w-full md:max-w-xs pt-0 md:pt-7">
-                <div className="relative group">
+              <div className="flex-1 w-full md:max-w-xs pt-0 md:pt-7 flex gap-2">
+                <select 
+                  value={ticketStatusFilter}
+                  onChange={(e) => setTicketStatusFilter(e.target.value as any)}
+                  className="bg-white border border-gray-200 rounded-xl px-4 py-3 text-gray-900 text-sm font-bold focus:outline-none focus:border-blue-500 shadow-sm"
+                >
+                  <option value="approved">Approved Only</option>
+                  <option value="all">All Registered</option>
+                </select>
+                <div className="relative group flex-1">
                   <SearchIcon className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 group-focus-within:text-blue-500 transition-colors" />
                   <input
                     type="text"
@@ -2755,6 +2814,20 @@ function TicketDesigner({
                 label="Participant Name"
                 element={design.elements.participantName}
                 onChange={(u) => updateElement("participantName", u)}
+                showColor
+              />
+
+              <ElementControl
+                label="Designation"
+                element={design.elements.designation}
+                onChange={(u) => updateElement("designation", u)}
+                showColor
+              />
+
+              <ElementControl
+                label="Organization"
+                element={design.elements.organization}
+                onChange={(u) => updateElement("organization", u)}
                 showColor
               />
 
@@ -3359,14 +3432,24 @@ function InfoRow({
 function ReportsTab({
   events,
   participants,
+  activeTab,
 }: {
   events: Event[];
   participants: Participant[];
+  activeTab: string;
 }) {
+  const { fetchParticipants } = useAuth();
   const [filterEventId, setFilterEventId] = useState<string>("all");
   const [filterStatus, setFilterStatus] = useState<string>("all");
   const [filterApproval, setFilterApproval] = useState<string>("all");
   const [searchTerm, setSearchTerm] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 10;
+
+  useEffect(() => {
+    fetchParticipants(filterEventId, searchTerm, filterStatus, filterApproval);
+    setCurrentPage(1);
+  }, [filterEventId, filterStatus, filterApproval, searchTerm, activeTab]);
 
   const allEventOptions = useMemo(() => {
     const eventMap = new Map<string, { id: string; title: string; isDeleted: boolean }>();
@@ -3379,48 +3462,14 @@ function ReportsTab({
     return Array.from(eventMap.values());
   }, [events, participants]);
 
-  const filtered = participants.filter((p) => {
-    if (filterEventId !== "all" && p.eventId !== filterEventId) return false;
-    if (filterStatus !== "all" && p.status !== filterStatus) return false;
-    if (filterApproval !== "all" && p.approvalStatus !== filterApproval)
-      return false;
-    if (searchTerm) {
-      const t = searchTerm.toLowerCase();
-      return (
-        p.name.toLowerCase().includes(t) ||
-        p.email.toLowerCase().includes(t) ||
-        (p.organization || "").toLowerCase().includes(t)
-      );
-    }
-    return true;
-  });
+  const filtered = participants;
 
-  const downloadCSV = () => {
-    const customKeys = Array.from(
-      new Set(filtered.flatMap((p) => Object.keys(p.customData || {}))),
-    );
+  const totalPages = Math.ceil(filtered.length / pageSize);
+  const currentParticipants = filtered.slice(
+    (currentPage - 1) * pageSize,
+    currentPage * pageSize,
+  );
 
-    const headers = [
-      "Name", "Email", "Phone", "Organization", "Designation", "Event", "Status", "Approval", "Registered At", "QR Code", "GST Number", "TSSIA Membership",
-      ...customKeys.map((k) => `Custom: ${k}`),
-    ];
-
-    const rows = filtered.map((p) => [
-      p.name, p.email, p.phone, p.organization || "", p.designation || "", p.eventName, p.status, p.approvalStatus, new Date(p.registeredAt).toLocaleString(), p.qrCode, p.gstNumber || "", p.tssiaMembershipNumber || "",
-      ...customKeys.map((k) => (p.customData || {})[k] || ""),
-    ]);
-
-    const csvContent = [headers, ...rows]
-      .map((row) => row.map((c) => `"${String(c || "").replace(/"/g, '""')}"`).join(","))
-      .join("\n");
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `TSSIA-Report-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
 
   const downloadExcel = () => {
     const customKeys = Array.from(
@@ -3502,9 +3551,6 @@ function ReportsTab({
           </div>
         </div>
         <div className="flex gap-3">
-          <button onClick={downloadCSV} className="flex items-center gap-2 px-5 py-2.5 bg-gray-100 text-gray-700 text-sm font-bold rounded-xl hover:bg-gray-200 transition-all active:scale-95">
-            <DownloadIcon className="w-4 h-4" /> Download CSV
-          </button>
           <button onClick={downloadExcel} className="flex items-center gap-2 px-5 py-2.5 bg-emerald-600 text-white text-sm font-bold rounded-xl hover:bg-emerald-700 transition-all active:scale-95 shadow-sm">
             <DownloadIcon className="w-4 h-4" /> Download Excel (.xlsx)
           </button>
@@ -3522,10 +3568,10 @@ function ReportsTab({
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-50">
-              {filtered.length === 0 ? (
+              {currentParticipants.length === 0 ? (
                 <tr><td colSpan={6} className="text-center py-20 text-gray-400 font-bold">No participants match your filters.</td></tr>
               ) : (
-                filtered.map((p) => (
+                currentParticipants.map((p) => (
                   <tr key={p.id} className="hover:bg-gray-50/50 transition-colors">
                     <td className="px-5 py-4">
                       <p className="font-bold text-gray-900 text-sm">{p.name}</p>
@@ -3555,8 +3601,50 @@ function ReportsTab({
           </table>
         </div>
         {filtered.length > 0 && (
-          <div className="px-5 py-3 bg-gray-50 border-t border-gray-100 text-[11px] font-bold text-gray-400 uppercase tracking-widest">
-            Showing {filtered.length} of {participants.length} participants — {denied} denied
+          <div className="px-5 py-3 bg-gray-50 border-t border-gray-100 flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div className="text-[11px] font-bold text-gray-400 uppercase tracking-widest">
+              Showing {(currentPage - 1) * pageSize + 1} to {Math.min(currentPage * pageSize, filtered.length)} of {filtered.length} participants — {denied} denied
+            </div>
+            
+            {totalPages > 1 && (
+              <div className="flex items-center gap-2">
+                <button
+                  disabled={currentPage === 1}
+                  onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
+                  className="px-3 py-1.5 bg-white border border-gray-200 rounded-lg text-[10px] font-black uppercase tracking-widest text-gray-600 hover:bg-gray-50 disabled:opacity-50 transition-all"
+                >
+                  Previous
+                </button>
+                <div className="flex items-center gap-1 mx-2">
+                  {Array.from({ length: totalPages }).map((_, i) => {
+                    const page = i + 1;
+                    // Show first, last, and pages around current
+                    if (page === 1 || page === totalPages || (page >= currentPage - 1 && page <= currentPage + 1)) {
+                      return (
+                        <button
+                          key={page}
+                          onClick={() => setCurrentPage(page)}
+                          className={`w-8 h-8 rounded-lg text-[10px] font-black transition-all ${currentPage === page ? "bg-blue-600 text-white shadow-md shadow-blue-600/20" : "bg-white border border-gray-200 text-gray-600 hover:bg-gray-50"}`}
+                        >
+                          {page}
+                        </button>
+                      );
+                    }
+                    if (page === currentPage - 2 || page === currentPage + 2) {
+                      return <span key={page} className="text-gray-400 text-xs">...</span>;
+                    }
+                    return null;
+                  })}
+                </div>
+                <button
+                  disabled={currentPage === totalPages}
+                  onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
+                  className="px-3 py-1.5 bg-white border border-gray-200 rounded-lg text-[10px] font-black uppercase tracking-widest text-gray-600 hover:bg-gray-50 disabled:opacity-50 transition-all"
+                >
+                  Next
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>
